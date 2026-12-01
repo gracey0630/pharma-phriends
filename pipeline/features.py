@@ -19,7 +19,7 @@ Output: data/processed/analog_features.csv
 """
 import pandas as pd
 
-from pipeline.common import date_qnum, qnum
+from pipeline.common import date_qnum, latest_approved, qnum
 from pipeline.enrollment import SHOCKS
 from pipeline.sdud import HIDDEN_HIGH, HIDDEN_LOW, HIDDEN_MID
 
@@ -43,8 +43,7 @@ def build(pool, analogs, ndc_map, quarterly, curves, launch, peak, history, evid
     ev = evidence.copy()
     ev["rejected"] = ev.approved.str.strip().str.lower() == "rejected"  # step 12 review
     ev["approved"] = ev.approved.str.strip().str.lower() == "true"
-    approved = ev[ev.approved].drop_duplicates(["analog_id", "field"], keep="last")
-    approved = approved.pivot(index="analog_id", columns="field", values="value")
+    approved = latest_approved(evidence).pivot(index="analog_id", columns="field", values="value")
     for f in EVIDENCE_MATCH:
         out[f] = out.index.map(approved[f]) if f in approved else ""
 
