@@ -28,6 +28,6 @@ Decisions made:
 
 Open questions:
 - ~~Rows marked rejected in review need a representation~~ Settled in step 12: `approved=rejected` (review.md).
-- `pipeline/features.py` resolves duplicate approvals by file order only; once `approved_at` exists, it should use the same rule as `io`. Decides: step 11 owner.
+- ~~`pipeline/features.py` resolves duplicate approvals by file order only~~ Settled 2026-11-30: `pipeline.common.latest_approved` is the one rule, for `io`, `analogs.csv`, `analog_features` and launch quarters.
 
 Done when: `pytest analog_finder/tests` passes offline ✅ (37 tests); loading Torevia's config prints merged weights ✅ (`python -m analog_finder.io --scenario torevia`).

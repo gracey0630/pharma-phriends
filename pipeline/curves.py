@@ -24,7 +24,7 @@ Usage: python -m pipeline.build (needs sdud_quarterly, analog_evidence and indic
 """
 import pandas as pd
 
-from pipeline.common import date_qnum, qnum, qstr
+from pipeline.common import date_qnum, latest_approved, qnum, qstr
 
 WINDOW = 20  # Q0-Q20: the curve rows and the Bass fit window
 PEAK_WINDOW = 28  # Q0-Q28: the peak share_of_peak divides by (7 years; EDA peak_window)
@@ -39,8 +39,7 @@ def provisional_periods(quarterly):
 
 def launch_quarters(pool, quarterly, evidence):
     """analog_id -> launch_quarter, launch_source ('evidence' or 'first sdud quarter'). Analogs with neither are left out."""
-    ev = evidence[(evidence.field == "launch_date") & (evidence.approved.str.lower() == "true")]
-    ev = ev.drop_duplicates("analog_id", keep="last").set_index("analog_id").value
+    ev = latest_approved(evidence[evidence.field == "launch_date"]).set_index("analog_id").value
     first_row = (quarterly[quarterly.metric == "trx"]
                  .merge(pool[["analog_id", "approval_date"]], on="analog_id"))
     first_row = first_row[first_row.period.map(qnum) >= first_row.approval_date.map(date_qnum)]

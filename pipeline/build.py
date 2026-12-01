@@ -27,7 +27,7 @@ import pandas as pd
 
 from pipeline import bass, checks, curves, enrollment, fda, ndc, rxclass, sdud
 from pipeline import features as analog_features
-from pipeline.common import PROCESSED, REFERENCE
+from pipeline.common import PROCESSED, REFERENCE, latest_approved
 
 # Sheet column -> how it's filled. Order is the sheet's order; names are used verbatim as headers.
 SCHEMA = [
@@ -74,11 +74,10 @@ def load_evidence():
 
 
 def approved_label_reads(evidence):
-    """analog_id x field -> value, from approved rows only (the latest approved row wins, file order, as in
-    analog_features). Waiting and rejected values stay in analog_evidence.csv and are never copied into analogs.csv,
-    so a newer waiting row can't replace an approved value there (step 12 follow-up, decisions.md 2026-11-24)."""
-    approved = evidence.approved.astype(str).str.strip().str.lower() == "true"
-    ev = evidence[evidence.field.isin(EVIDENCE_FIELDS) & approved].drop_duplicates(["analog_id", "field"], keep="last")
+    """analog_id x field -> value, from approved rows only (pipeline.common.latest_approved). Waiting and rejected
+    values stay in analog_evidence.csv and are never copied into analogs.csv, so a newer waiting
+    row can't replace an approved value there (step 12 follow-up, decisions.md 2026-11-24)."""
+    ev = latest_approved(evidence[evidence.field.isin(EVIDENCE_FIELDS)])
     return ev.pivot(index="analog_id", columns="field", values="value")
 
 

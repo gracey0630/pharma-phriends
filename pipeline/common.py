@@ -7,6 +7,7 @@ import time
 from datetime import date, datetime, timezone
 from pathlib import Path
 
+import pandas as pd
 import requests
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -141,3 +142,16 @@ def env(name, default=None):
 
 def today():
     return date.today().isoformat()
+
+
+def latest_approved(evidence):
+    """The approved evidence rows, one per analog_id x field: the latest `approved_at` wins, rows without one count
+    as oldest, and ties go to the later row in the file. The one rule for analogs.csv, analog_features, launch
+    quarters and the finder (decisions.md 2026-11-30)."""
+    ev = evidence[evidence.approved.astype(str).str.strip().str.lower() == "true"].copy()
+    stamp = ev["approved_at"].fillna("").astype(str).str.strip() if "approved_at" in ev else pd.Series("", index=ev.index)
+    # ISO8601: a date (older rows) and a date with time (the review page) both parse
+    ev["_stamp"] = pd.to_datetime(stamp.where(stamp != ""), format="ISO8601", errors="coerce", utc=True)
+    ev["_order"] = range(len(ev))
+    ev = ev.sort_values(["_stamp", "_order"], na_position="first").drop_duplicates(["analog_id", "field"], keep="last")
+    return ev.sort_values("_order").drop(columns=["_stamp", "_order"])
