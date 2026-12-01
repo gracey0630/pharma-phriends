@@ -104,7 +104,8 @@ for r in rows.iloc[start:start + PER_PAGE].to_dict("records"):
         if r["field"] in review.SOURCE_CHECK_FIELDS:
             st.caption("Not a label quote: open the source and check the value yourself.")
         if review.is_forecast(r["field"], r["quote"]):
-            st.warning("This quote reads like a forecast (\"expected\", \"plans to\" or [excerpt, verify]), not a "
+            st.warning("This quote reads like a forecast (e.g. \"expected\", \"plans to\", \"will be available\" or "
+                       "[excerpt, verify]), not a "
                        "launch. Approve only if the source confirms the drug actually launched; otherwise reject "
                        f"with \"{review.FORECAST_REASON}\".", icon="⚠️")
 

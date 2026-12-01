@@ -27,5 +27,6 @@ Decisions made:
 
 Open questions:
 - Who signs off on the template's wording and length? Decides: team, at the step 14 demo.
+- **Fact-check redesign before Gemini is turned on.** Christina's PR #18 suggestions 1 and 2 are left for a redesign rather than more list patches. Invented text that still passes: hyphenated names, ".37", "three years", real numbers used for the wrong thing ("70% of peak"). Honest text that still fails: "ATC level 4", "CNS", "today", "natural", "essential", "scored". Redesign: Gemini cites the fact key for each claim and writes placeholders (`{similarity}`, `{drug_name}`) that code fills in; any digit, number word or known name (split on hyphens) in the model's own text fails. Possibly a second-model check later for invented names outside the lists. `template` stays the default until then. Decides: whoever turns Gemini on, in its own PR.
 
 Done when: the CLI shows a card for each of the top 5 and for a replacement after a rejection ✅ (`tests/test_cli.py`); without an API key, template cards appear and everything still runs ✅ (`tests/test_summarize.py`, all offline).

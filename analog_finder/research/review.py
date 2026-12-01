@@ -35,8 +35,12 @@ CHECK_LABEL = "I checked the value against the source myself"
 REJECT_REASONS = ["value doesn't match the quote", "quote isn't on the source page", "wrong source or drug",
                   FORECAST_REASON, "other"]
 # A launch-date quote that only says the drug will launch: seed rows marked "[excerpt, verify]", "expected to...",
-# "plans / planned to launch..." (PR #16 review). The reviewer looks for an actual launch announcement.
-_FORECAST = re.compile(r"\[excerpt, verify\]|\bexpect(?:s|ed|ing)?\b|\bplan(?:s|ned|ning)?\b", re.IGNORECASE)
+# "plans / planned to launch...", "will be available", "anticipates", "scheduled to", "intends to" (PR #16 and #18
+# reviews). "plan" only in its future sense: "launched as planned" is a launch. The reviewer looks for an actual
+# launch announcement.
+_FORECAST = re.compile(r"\[excerpt, verify\]|\bexpect(?:s|ed|ing)?\b|\bplan(?:s|ned|ning)?\s+to\b"
+                       r"|\bwill\s+be\s+available\b|\banticipat\w*|\bscheduled\s+to\b|\bintends?\s+to\b",
+                       re.IGNORECASE)
 FINGERPRINT_COLS = ["analog_id", "field", "value", "quote", "source_url", "extracted_at", "approved"]
 
 
@@ -107,7 +111,8 @@ def link(url):
     url = str(url or "").strip()
     if not re.match(r"https?://", url, re.IGNORECASE):
         return ""
-    for ch, code in [(" ", "%20"), ("(", "%28"), (")", "%29"), ("<", "%3C"), (">", "%3E")]:
+    for ch, code in [(" ", "%20"), ("(", "%28"), (")", "%29"), ("[", "%5B"), ("]", "%5D"), ("<", "%3C"),
+                     (">", "%3E")]:
         url = url.replace(ch, code)
     return url
 

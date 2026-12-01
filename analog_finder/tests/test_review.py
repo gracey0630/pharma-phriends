@@ -276,6 +276,15 @@ def test_review_page_without_a_name_shows_an_error(evfile):
     ("launch_date", "In addition, we recently launched Taltz in the U.S.", False),
     ("launch_date", "IBRANCE is available to order immediately through select specialty pharmacies", False),
     ("launch_date", "the company's explanation of the planet", False),               # whole words only
+    ("launch_date", "SOTYKTU will be available in the U.S. by the end of September", True),
+    ("launch_date", "The company anticipates launching the drug in the first quarter", True),
+    ("launch_date", "Launch is anticipated in early 2019", True),
+    ("launch_date", "The product is scheduled to launch in April", True),
+    ("launch_date", "Lilly intends to make Taltz available within weeks", True),
+    ("launch_date", "We intend to launch in the second quarter", True),
+    ("launch_date", "The company is planning to launch next month", True),
+    ("launch_date", "Taltz launched as planned in April 2016", False),              # "plan" only in its future sense
+    ("launch_date", "The drug is now available in pharmacies nationwide", False),
     ("dosing_frequency", "patients are expected to take one tablet daily", False),  # launch dates only
 ])
 def test_is_forecast(field, quote, forecast):
@@ -285,6 +294,7 @@ def test_is_forecast(field, quote, forecast):
 @pytest.mark.parametrize("url, out", [
     ("https://www.sec.gov/a.htm", "https://www.sec.gov/a.htm"),
     ("https://example.com/release (2017).htm", "https://example.com/release%20%282017%29.htm"),
+    ("https://example.com/a[1]/b).htm", "https://example.com/a%5B1%5D/b%29.htm"),
     ("javascript:alert(1)", ""),
     ("", ""),
 ])
