@@ -26,11 +26,11 @@ target:
                          # 2026-11-19): the label ("treatment of schizophrenia in adults") sets no prior-therapy
                          # requirement. In practice second line, after a generic antipsychotic: see
                          # target_patient_definition.
-  entry_order: 7                  # 7th branded novel antipsychotic
+  entry_order: 8                  # 8th branded novel antipsychotic since 2010 (after Bysanti, approved 2026-02)
   first_definition: not first in class, for the indication or at this line
   expected_n_entrants: 8-10
-  n_competitors_at_launch: 5      # branded novel schizophrenia drugs without generic entry by 2027-01 (Rexulti, Vraylar,
-                                  # Caplyta, Lybalvi, Cobenfy; Latuda went generic in 2023); decisions.md 2026-11-19
+  n_competitors_at_launch: 7      # branded novel oral schizophrenia drugs without generic entry by 2027-01 (Fanapt,
+                                  # Rexulti, Vraylar, Caplyta, Lybalvi, Cobenfy, Bysanti); decisions.md 2026-11-30
   is_estimate: true               # entry_order and n_competitors_at_launch are pre-launch estimates
   efficacy_safety_vs_soc: >-
     Similar efficacy; less weight gain and fewer metabolic effects; low risk of movement disorders (EPS)

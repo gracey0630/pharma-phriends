@@ -37,7 +37,7 @@ Tables, columns, sources, dependencies and owners, following the [user journey](
 | 14 | market category | NDC Directory `MARKETINGCATEGORYNAME` | all |
 | 15 | dosage form | NDC Directory `DOSAGEFORMNAME` values | all |
 | 16 | indication | NME compilation `Approved Use(s)` (indication at original approval) | all |
-| 17 | # competitors at launch | Label read. Branded novel drugs (NME NDA or new BLA, any class or route) approved for the same disease and treatment setting as the analog's first indication, before its launch, with no generic entry by then; excludes biosimilars and withdrawn drugs. Counted from Drugs@FDA's full history, not the pool; not by ATC 4 (decisions.md 2026-11-19) | seed 8 |
+| 17 | # competitors at launch | Label read. Branded novel drugs (NME NDA or new BLA, any class or route) approved for the same disease and treatment setting as the analog's first indication, before its launch, with no generic entry by then; excludes biosimilars and withdrawn drugs. Counted from Drugs@FDA's full history, not the pool; not by ATC 4 (decisions.md 2026-11-19). Generic entry = a generic dispensed, not only approved; long-acting injectables and daily orals are different settings (decisions.md 2026-11-30) | seed 8 |
 | 18 | novel drugs | `True` for every row: the pool comes from the NME compilation | all |
 | 19 | launch date | Label read: first commercial availability (press release / trade press). `YYYY-MM` when only the month is known | seed 7 (Cosentyx not found) |
 | 20 | class (narrow) | RxClass ATC level 4, e.g. `L04AC Interleukin inhibitors`; the brand's own class, not those of combination products or topical forms ([data_sources.md](data_sources.md)) | all RxClass knows |
