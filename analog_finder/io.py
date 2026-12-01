@@ -13,7 +13,7 @@ import pandas as pd
 import yaml
 
 from pipeline.build import EVIDENCE_COLS, EVIDENCE_FIELDS
-from pipeline.common import ROOT
+from pipeline.common import ROOT, latest_approved
 
 PACKAGE = Path(__file__).resolve().parent
 CONFIG_DIR = PACKAGE / "config"
@@ -111,16 +111,11 @@ def load_approved_evidence(reference=None, analog_ids=None):
     Columns: for each field in pipeline.build.EVIDENCE_FIELDS (line_of_therapy, n_competitors_at_launch,
     launch_date, dosing_frequency): `<field>`, `<field>_quote`, `<field>_url`. NaN where no approved value.
     Only rows with approved == true (any case) count; other fields are ignored.
-    Two approved rows for the same analog and field: the latest `approved_at` wins; rows without it count as
-    oldest, and ties go to the later row in the file (as in pipeline/features.py).
+    Two approved rows for the same analog and field: pipeline.common.latest_approved (the latest `approved_at`).
     Rows: analogs with at least one approved value, or exactly `analog_ids` when given.
     """
     ev = load_evidence(reference)
-    ev = ev[(ev.approved.str.strip().str.lower() == "true") & ev.field.isin(EVIDENCE_FIELDS)].copy()
-    ev["_order"] = range(len(ev))
-    stamp = ev["approved_at"] if "approved_at" in ev.columns else pd.Series("", index=ev.index)
-    ev["_stamp"] = pd.to_datetime(stamp.where(stamp.str.strip() != ""), errors="coerce")
-    ev = ev.sort_values(["_stamp", "_order"], na_position="first").drop_duplicates(["analog_id", "field"], keep="last")
+    ev = latest_approved(ev[ev.field.isin(EVIDENCE_FIELDS)])
 
     columns = [f"{f}{suffix}" for f in EVIDENCE_FIELDS for suffix in ("", "_quote", "_url")]
     wide = pd.DataFrame(index=pd.Index(sorted(ev.analog_id.unique()), name="analog_id"), columns=columns, dtype=object)
