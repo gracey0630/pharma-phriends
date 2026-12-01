@@ -40,7 +40,7 @@ Fields follow the `target_drug` table ([data_model.md](data_model.md#scenario-an
 | `route_group` | oral |
 | `dosage_form` | Tablet, 15 mg |
 | `line_of_therapy` | Any: the label ("treatment of schizophrenia in adults"), like the analogs' original labels, sets no prior-therapy requirement. In practice it is second line, after at least one generic antipsychotic: Medicaid preferred-drug lists usually require a generic first, and that step is already in the analogs' Medicaid curves. The practice line is kept in `target_patient_definition`, so the target and analogs are compared on the same (label) basis |
-| `entry_order` | 8th branded novel antipsychotic since 2010, after Latuda (2010), Rexulti (2015), Vraylar (2015), Caplyta (2019), Lybalvi (2021), Cobenfy (2024), Bysanti (2026) |
+| `entry_order` | 8th branded option at launch: 1 + the 7 competitors at launch (Fanapt, Rexulti, Vraylar, Caplyta, Lybalvi, Cobenfy, Bysanti; Latuda went generic in 2023). Defined as 1 + # competitors at launch (decisions.md 2026-12-01) |
 | `first_definition` | Not first in class, for the indication or at this line |
 | `expected_n_entrants` | 8–10 |
 | `n_competitors_at_launch` | 7 branded novel oral schizophrenia drugs without generic entry by launch: Fanapt (its approved generics aren't dispensed), Rexulti, Vraylar, Caplyta, Lybalvi, Cobenfy, Bysanti (approved 2026-02-20; not in our pool, which ends in 2025). Latuda went generic in 2023; Aristada is a long-acting injectable, another setting (definition in decisions.md 2026-11-19, amended 2026-11-30). Generics are the standard of care |

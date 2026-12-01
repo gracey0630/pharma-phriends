@@ -311,6 +311,16 @@ def test_medicaid_generics_first_quarter(monkeypatch):
     assert m.first_quarter(["ANDA2"]) == (None, True) and m.first_quarter(["ANDA9"]) == (None, False)
 
 
+def test_medicaid_generics_without_sdud_files(monkeypatch, tmp_path):
+    """No SDUD download on this machine: a clear message, not pandas' 'No objects to concatenate'."""
+    monkeypatch.setattr(verify.fda_tables, "load_tables", lambda: {"ndc": pd.DataFrame(
+        {"PRODUCTNDC": ["0378-0630"], "APPLICATIONNUMBER": ["ANDA1"]})})
+    monkeypatch.setattr(verify.sdud, "SDUD", tmp_path)
+    monkeypatch.setattr(verify.sdud, "load_national", lambda: pd.concat([]))
+    with pytest.raises(FileNotFoundError, match="pipeline.build"):
+        verify.MedicaidGenerics().first_quarter(["ANDA1"])
+
+
 @pytest.mark.parametrize("classes, want", [
     (("TYPE 1",), True), (("TYPE 1/4",), True), (("EFFICACY", "TYPE 1"), True), (("TYPE 10",), False),
     (("TYPE 3",), False), (("TYPE 5",), False), (("TYPE 2/4",), False), ((), None), (("UNKNOWN",), None), (("",), None)])

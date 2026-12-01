@@ -179,7 +179,13 @@ class MedicaidGenerics:
         if self._first is None:
             ndc = fda_tables.load_tables()["ndc"]
             self._listed = ndc.PRODUCTNDC.map(fda_tables.ndc9).groupby(ndc.APPLICATIONNUMBER).agg(set).to_dict()
-            national = sdud.load_national()
+            try:
+                national = sdud.load_national()
+            except ValueError as e:  # pd.concat of no files: SDUD isn't downloaded on this machine
+                if not any(sdud.SDUD.glob("national_*.csv")):
+                    raise FileNotFoundError(f"no Medicaid (SDUD) files in {sdud.SDUD}: run `python -m pipeline.build` "
+                                            "first (about 600 MB; needed to check generic entry for competitors)") from e
+                raise
             self._first = (national.year + "Q" + national.quarter).groupby(national.ndc9).min().to_dict()
 
     def first_quarter(self, applications):
