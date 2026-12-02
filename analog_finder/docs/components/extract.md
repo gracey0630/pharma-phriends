@@ -1,6 +1,36 @@
 # extract and verify (step 11)
 Purpose: fill the four label-read fields (line of therapy, dosing frequency, launch date, # competitors at launch) for the analogs in the work queue, each with a value, a quote and a link, written to `data/reference/analog_evidence.csv` as unapproved rows for a person to review (step 12).
 
+## How the agent works
+**(planned)** = decided 2026-12-01, not built yet.
+
+```
+work queue ──► for each analog ──► 3 readers ──► rows (approved=false) ──► review app ──► approved ──► finder
+                                     │
+                                     ├─ label reader       ORIG label
+                                     ├─ launch-date reader  SEC filings / --source-url
+                                     └─ competitor reader   search → confirm (planned)
+              every fetch ──► the gate (approved sources only, saved unchanged, refusals logged)
+```
+
+1. **Queue** (`queue.py`): usable analog × field with no approved value, by tier (Torevia: 5 expected analogs, 32 oral nervous-system, then the rest). Items waiting for review are skipped.
+2. **Run** (`python -m analog_finder.research`): `--limit` analogs (default 5). No key → dry run. **(planned)** `--max-cost USD` stops the run at that cost.
+3. **Label reader:** ORIG label → one model call for line of therapy and dosing, each with a quote → quotes checked word for word (one retry).
+4. **Launch-date reader:** EDGAR search or `--source-url` → the model picks an actual launch (date + quote) → forecasts and dates before approval never written. **(planned)** Search may suggest a page; only a gated page supplies the date.
+5. **Competitor reader (planned):**
+   1. 2 searches suggest names and links (combined; safety stop at 30);
+   2. a JSON call lists them;
+   3. free checks in local files: NME / new BLA, approved before launch, no generic dispensed before launch;
+   4. for names that pass: ORIG label Indications section, same disease and setting? (quote checked; cached per competitor and disease);
+   5. value = number confirmed; every name logged as `kept` or `dropped: <reason>`.
+
+   *Built today:* names from the model's memory; code checks dates and generic entry.
+6. **Write:** appended to `analog_evidence.csv` with `approved=false`; existing rows never change; a run report goes to `data/raw/research/runs/`.
+7. **Review** (Review page in the app): approve, edit or reject; a rejected item returns to the queue.
+8. **Use:** approved values reach `analogs.csv`, `analog_features` and the finder. They count in matching only after step 15 (`use_evidence: false` today).
+
+**Rules:** every fetch goes through the gate; code checks every value, then a person approves it; search only suggests.
+
 Input:
 - the work queue (`research/queue.py`, step 10): `todo` items only
 - sources, all fetched through the gate (`research/sources.py`): the ORIG label PDF (Drugs@FDA), SEC EDGAR filings, and Drugs@FDA's approval files in `data/raw/drugsfda/` (already downloaded by the pipeline)
@@ -40,15 +70,18 @@ Depends on: step 10 (gate and queue); the line-of-therapy categories and the com
 - **Re-runs:** only `todo` queue items are read, so an (analog, field) with any row waiting for review is skipped. `--redo` reads it again but still skips writing when the new value and quote match an existing row.
 - **No ORIG label, no SEC hit, model says `not stated` / none:** nothing is written for a missing source (the run report says why, and the item stays `todo`). A label that's read but doesn't say (line of therapy `not stated`) is written, since that's a real reading a person can approve.
 - **Append only:** rows are only ever appended. Before writing, the existing rows are read back after the write and compared; any difference aborts and restores the file. The header gains `quote_check`, `approved_at` and `notes` (blank for older rows).
-- **`extracted_by`** is `agent:<llm name>` (e.g. `agent:gemini:gemini-2.5-flash`); `extracted_at` the run date.
+- **`extracted_by`** is `agent:<llm name>` (e.g. `agent:gemini:gemini-4-hydrogen`); `extracted_at` the run date.
 - **Prompts** name the schema (`label_read`, `launch_date`, `competitors`) so `FakeLLM` fixtures drive the tests; tests use saved label text and saved SEC pages, never the network.
 
 - **Without a Gemini key nothing is written:** the model is `FakeLLM`, so the run is a dry run that still fetches the label, checks the gate and Drugs@FDA, and prints what it would do. `--limit` (default 5 analogs a run) keeps a live run small.
 
 Result (2026-11-19, offline, `FakeLLM`): `--analogs latuda_oral` fetches Latuda's ORIG label (`200603s000lbl.pdf`) through the gate; the SEC search is refused until `SEC_USER_AGENT` is set; Drugs@FDA lookups run; nothing written. 29 tests (`tests/test_extract.py`) on a saved label, saved SEC pages and a Drugs@FDA stub. The live run waits for a Gemini key.
 
+## Planned: model and cost (decisions.md 2026-12-01)
+`gemini-4-hydrogen`, thinking set per call (steps 3–5), no `temperature`. `--max-cost USD` adds up each call's actual token cost and stops before the next call at the limit; the run report shows cost per analog.
+
 ## Open questions
-- Model web search for launch dates (step 15, when scaling past Torevia's analogs): worth resolving grounding redirect links through the gate?
+- ~~Model web search for launch dates~~ Settled 2026-12-01: search suggests, approved sources confirm (steps 4–5).
 - Retrying a rejected read (step 15, once rejections start): today a rejected item goes back to `todo`, but the next run isn't told what was rejected or why, and doesn't avoid the rejected link; a repeat of the same value and quote is skipped, so the item can stay `todo` for good. Proposal: label fields (line of therapy, dosing) stay on the ORIG label, with the rejected value and reason given to the model; launch dates and competitor counts skip the rejected `source_url` and try the next hit (or a person's `--source-url`); a retry with nothing new reports "no new source found; needs a person". Decides: team (raised by Grace, 2026-11-24).
 - ~~Whether a `partial` quote should block approval~~ Settled in step 12: it doesn't, but approving needs the reviewer's "checked against the source" tick (review.md).
 

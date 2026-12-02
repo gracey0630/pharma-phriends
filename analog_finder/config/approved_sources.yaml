@@ -45,7 +45,7 @@ sources:
   - name: FDA Novel Drug Approvals reports
     row: 9
     hosts: [www.fda.gov]
-    used_for: [first_in_class]
+    used_for: [first_in_class, n_competitors_at_launch]   # approvals after the NME compilation (decisions.md 2026-12-01)
 
   - name: FDA REMS list
     row: 10
