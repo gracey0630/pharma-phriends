@@ -24,3 +24,6 @@ Open questions:
 - Should the curve also be drawn from the weighted Bass parameters, and how (average p and q, or fit to the weighted curve)? Decides: team (step 14 shows the curve).
 
 Done when: the full CLI writes all three outputs to `data/scenarios/torevia/`; weights sum to 1; tests cover overrides and short curves. ✅ (`tests/test_curve.py`; final checks 2 and 3 pass)
+
+## Typical-drug curve (2026-12-02)
+`typical_curve(tables, route_group, exclude=())`: the median share of peak (with the 25th and 75th percentiles and `n_analogs`) per quarter, Q0–Q20, over every usable analog (`pipeline.checks.usable`) in the route group, provisional quarters dropped, each quarter over the analogs with data then. Same rule as the evaluation's all-analog median (`evaluate.baselines`; tested equal on Q0–Q12). `exclude` leaves out a held-out analog (backtest). Shown on the app's curve page and in the memo; not saved, and not used in the weighted curve. Oral, today: 0.34 / 0.54 / 0.60 / 0.74 of peak at years 1 / 2 / 3 / 5 (213 analogs), vs Torevia's ≤ 0.17 / 0.31 / 0.48 / 0.75.

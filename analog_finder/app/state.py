@@ -242,3 +242,62 @@ def save_curve(name, w, u):
     if changed:
         io.write_scenario_outputs(name, changed, scenarios_out(name))
     return folder
+
+
+# --- typical-drug curve and the memo ---------------------------------------------------------------------------
+
+@st.cache_data(show_spinner=False)
+def _typical(processed_dir, route_group, stamp):
+    return curve.typical_curve(io.load_tables(processed_dir, ["analog_features", "launch_curves"]), route_group)
+
+
+def typical(fd):
+    """The typical-drug curve for the target's route group (finder/curve.py typical_curve)."""
+    processed = Path(fd.config["paths"]["processed"])
+    lc = processed / "launch_curves.csv"
+    return _typical(str(processed), fd.target.route_group, lc.stat().st_mtime_ns if lc.exists() else 0)
+
+
+def memo_inputs(fd, q, w, u, upper):
+    """Everything memo.build_pdf needs, from the finder session and the built curve."""
+    from datetime import date
+
+    from analog_finder import memo
+    t = fd.target
+    c = fd.candidates.set_index("analog_id")
+    s = fd.scores.set_index("analog_id")
+    cls = fd.class_names.get(t.atc4, "")
+    comp = "" if t.n_competitors is None else (f"{int(t.n_competitors)}" + (" (estimate)" if t.is_estimate else ""))
+    profile = [("Indication", t.indication_text), ("Patients", t.extra.get("target_patient_definition", "")),
+               ("Class (ATC 4)", cls if str(cls).startswith(t.atc4) else f"{t.atc4} {cls}".strip()), ("Route, form", f"{t.route_group}, {t.dosage_form.lower()}"),
+               ("Line of therapy", t.line_of_therapy), ("Dosing", t.dosing_frequency),
+               ("Competitors at launch", comp), ("Order of entry", t.order_of_entry or ""),
+               ("Launch", t.extra.get("launch_date", ""))]
+    conf = pd.DataFrame([{"drug_name": c.drug_name[a], "rank": int(s["rank"][a]), "similarity": float(s.similarity[a]),
+                          "weight": float(w.set_index("analog_id").weight[a]), "launch": fd.launch.get(a, ""),
+                          "alike": card(fd, a).get("similarities", [])} for a in q.confirmed])
+    log = q.to_frame()
+    last = log[log.decision == "rejected"].drop_duplicates("analog_id", keep="last").set_index("analog_id")
+    rej = []
+    for a in q.rejected:
+        key, _, note = str(last.reason.get(a, "")).partition(": ")
+        rej.append({"drug_name": c.drug_name[a], "rank": int(s["rank"][a]),
+                    "reason": loop.REJECT_REASONS.get(key, key) + (f": {note}" if note else "")})
+    ev = []
+    for a in q.confirmed:
+        if a not in fd.evidence.index:
+            continue
+        for f, label in review.FIELD_LABELS.items():
+            v = fd.evidence.loc[a].get(f)
+            if pd.notna(v) and str(v) != "":
+                ev.append((c.drug_name[a], label, str(v), str(fd.evidence.loc[a].get(f"{f}_quote") or ""),
+                           review.link(fd.evidence.loc[a].get(f"{f}_url")) or ""))
+    lc = fd.tables["launch_curves"]
+    lines = lc[lc.analog_id.isin(q.confirmed) & ~lc.provisional.astype(bool) & lc.q_since_launch.between(0, 20)
+               & lc.share_of_peak.notna()].assign(drug_name=lambda d: d.analog_id.map(c.drug_name))
+    return memo.MemoInputs(
+        drug=t.name, scenario=scenario(), profile=[(k, str(v)) for k, v in profile], confirmed=conf,
+        rejected=pd.DataFrame(rej, columns=["drug_name", "rank", "reason"]), curve=u, typical=typical(fd),
+        lines=lines[["drug_name", "q_since_launch", "share_of_peak"]], evidence=ev, caveats=list(curve.CAVEATS),
+        prepared_by=reviewer(), prepared_on=date.today().isoformat(), data_label=MODES[mode()],
+        upper_bound=[c.drug_name[a] for a in q.confirmed if a in upper])

@@ -16,6 +16,7 @@ import pandas as pd  # noqa: E402
 import streamlit as st  # noqa: E402
 
 from analog_finder.app import state, ui  # noqa: E402
+from analog_finder import memo  # noqa: E402
 from analog_finder.finder import curve  # noqa: E402
 
 YEARS = {4: "Year 1", 8: "Year 2", 12: "Year 3", 20: "Year 5"}
@@ -46,6 +47,7 @@ except curve.CurveError as e:
         st.rerun()
     st.stop()
 folder = state.save_curve(name, w, u)
+typ = state.typical(fd)
 
 with st.container(horizontal=True, gap="small"):
     if state.mode() == "demo":
@@ -93,11 +95,18 @@ points = alt.Chart(curve_df.rename(columns={"quarter": "q", "weighted_share_of_p
     tooltip=[alt.Tooltip("q:Q", title="Quarter"), alt.Tooltip("label:N", title="Weighted share of peak"),
              alt.Tooltip("band:N", title="Band (min–max)"), alt.Tooltip("n_analogs:Q", title="Analogs")]
 ).add_params(hover)
+typ_df = typ.dropna(subset=["typical_share_of_peak"]).rename(columns={"quarter": "q", "typical_share_of_peak": "v"})
+typical_line = alt.Chart(typ_df).mark_line(strokeWidth=1.75, color="#1C2B2F", strokeDash=[6, 4]).encode(
+    x=x, y=y, tooltip=[alt.Tooltip("q:Q", title="Quarter"),
+                       alt.Tooltip("v:Q", title="Typical drug (median)", format=".2f"),
+                       alt.Tooltip("n_analogs:Q", title="Usable analogs")])
+typical_label = alt.Chart(typ_df[typ_df.q == typ_df.q.max()]).mark_text(
+    align="left", dx=5, dy=-8, fontSize=11, color="#1C2B2F").encode(x="q:Q", y="v:Q", text=alt.value("Typical drug"))
 marks = pd.DataFrame({"q": list(YEARS), "label": list(YEARS.values())})
 rules = alt.Chart(marks).mark_rule(color="#C3CED2", strokeDash=[3, 3]).encode(x="q:Q")
 rule_labels = alt.Chart(marks).mark_text(align="left", dx=4, y=8, fontSize=11, color="#5B6B70").encode(
     x="q:Q", text="label:N")
-chart = (band + rules + rule_labels + analogs + end_labels + weighted + points).properties(height=420).configure_view(
+chart = (band + rules + rule_labels + analogs + end_labels + typical_line + typical_label + weighted + points).properties(height=420).configure_view(
     strokeWidth=0).configure_axis(labelColor="#3F5257", titleColor="#3F5257", domainColor="#C3CED2",
                                   tickColor="#C3CED2", gridColor="#E6ECEE", labelFontSize=12, titleFontSize=12,
                                   titleFontWeight=500)
@@ -106,17 +115,23 @@ left, right = st.columns([2.1, 1], gap="large")
 with left:
     st.altair_chart(chart, width="stretch")
     st.caption("Teal line: similarity-weighted average. Shaded band: lowest to highest confirmed analog. Gray lines: "
-               "each analog. Where an analog has no data for a quarter, the average uses the analogs that do.")
+               "each analog. Dashed: the typical drug, the median of every usable "
+               f"{t.route_group} analog ({int(typ.n_analogs.max())}), with no matching; if the teal line sits near "
+               "it, the analogs add little. Where an analog has no data for a quarter, the average uses the analogs "
+               "that do.")
 
 with right:
     st.subheader("At a glance", anchor=False)
     glance = u.set_index("quarter").loc[list(YEARS)]
+    typical_at = typ.set_index("quarter").typical_share_of_peak
     rows = "".join(
         f"<tr><td>{YEARS[qq]} <span class='af-muted'>Q{qq}</span></td>"
         f"<td class='af-num' style='font-weight:600'>{ui.share(r.weighted_share_of_peak, r.n_upper_bound > 0)}</td>"
         f"<td class='af-num af-muted'>{r.band_min:.2f}–{r.band_max:.2f}</td>"
+        f"<td class='af-num af-muted'>{ui.share(typical_at.get(qq))}</td>"
         f"<td class='af-num af-muted'>{int(r.n_analogs)}</td></tr>" for qq, r in glance.iterrows())
     st.html("<table class='af-table'><thead><tr><th></th><th class='af-num'>Weighted</th><th class='af-num'>Band</th>"
+            "<th class='af-num' title='Median of every usable analog in the route group'>Typical</th>"
             f"<th class='af-num'>Analogs</th></tr></thead><tbody>{rows}</tbody></table>")
     st.space("small")
     st.subheader("Read before using", anchor=False)
@@ -186,5 +201,10 @@ with st.container(horizontal=True, gap="small", vertical_alignment="center"):
                        icon=":material/download:", on_click="ignore")
     st.download_button("Weights (CSV)", w.to_csv(index=False), f"{name}_analog_weights.csv", "text/csv",
                        icon=":material/download:", on_click="ignore")
+    st.download_button("Memo (PDF)", lambda: memo.build_pdf(state.memo_inputs(fd, q, w, u, upper)),
+                       f"{name}_analog_memo.pdf", "application/pdf", icon=":material/picture_as_pdf:",
+                       on_click="ignore", type="primary",
+                       help="One-page-plus summary for leadership: the drug, the curve against the typical drug, the "
+                            "analogs and why, the rejected ones, approved quotes with links, and the caveats.")
     st.caption("Saved as analog_weights.csv and uptake_curve.csv whenever they change.",
                help=f"`{state.where(folder)}`")

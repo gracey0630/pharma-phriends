@@ -14,7 +14,8 @@ Output: the same files the CLI and the spreadsheet write, in the same formats: e
 | Overview (`/`) | `views/overview.py` | The drug's profile; one row per stage (label evidence, analog set, uptake curve) with its status and a link; scope and data limits | `review.counts`, the finder session, `curve` |
 | Review label reads (`/review`) | `views/review.py` | Waiting / approved / rejected / all, filter by field or analog, optional scenario-first order; the selected read with its source excerpt, checks and the forecast warning (`review.is_forecast`); approve, edit or reject | `research/review.py` (step 12) |
 | Find analogs (`/finder`) | `views/finder.py` | The top 5 as cards; confirm, or reject with a reason (the next-ranked comes in); rejected list with restore; start over; the analog set and progress to 3 | `finder/loop.py`, `finder/summarize.py` |
-| Uptake curve (`/curve`) | `views/curve.py` | Weighted curve, band and analog lines; years 1, 2, 3, 5; caveats; weights with overrides; Bass fits; CSV downloads | `finder/curve.py` |
+| Uptake curve (`/curve`) | `views/curve.py` | Weighted curve, band and analog lines, and the typical-drug curve (dashed); years 1, 2, 3, 5 with a Typical column; caveats; weights with overrides; Bass fits; CSV downloads and the memo PDF | `finder/curve.py`, `memo.py` |
+| Backtest (`/backtest`) | `views/backtest.py` | Pick a past launch (default Caplyta); the finder picks its analogs with it held out; predicted vs actual vs typical-drug curve, the two Q0–Q12 gaps, the picks; on request, the same for every usable analog (`evaluate.run`, ~20 s, cached) | `backtest.py`, `evaluate.py` |
 
 `Home.py` sets up the page, the sidebar (scenario, your name, data mode) and the navigation. `state.py` holds what a page reads and writes and the finder session; `ui.py` the shared styles and components; `demo.py` the demo data. Pages live in `views/`, not `pages/`: Streamlit treats a `pages/` folder as its older file-based navigation until `st.navigation` runs, so a link straight to `/finder` after a restart showed "Page not found".
 
@@ -31,6 +32,9 @@ Output: the same files the CLI and the spreadsheet write, in the same formats: e
 - **Source links** everywhere go through `review.link` (http(s) only, percent-encoded), as on the review page.
 - **Your name** is required to decide, on every page (saved as `approved_by` and `decided_by`); buttons are disabled until it's typed. The app doesn't read the OS user name.
 - **Cards** are step 13's (`summarize.Summarizer`, unchanged), with the same `summaries` setting as the CLI (`scoring.yaml`: `template` now; `auto` uses Gemini once a key is set). A card is made once per session for the same facts, so the model is never asked twice for one card; a badge says who writes them, a card whose model text failed the fact check says why, and a setting that can't run (`gemini` without a key) shows a warning and template cards. The page shows the headline without the rank, name and similarity the card already has above it.
+- **Typical-drug curve** (decisions.md 2026-12-02): the median share of peak of every usable analog in the target's route group (`curve.typical_curve`, the evaluation's all-analog median), drawn dashed on the curve page, so the forecaster sees whether the confirmed analogs differ from a typical launch. Not a forecast either; it doesn't change the weighted curve or any saved file.
+- **Memo PDF** (`memo.py`, spec `memo.md`): a download on the curve page, built when clicked from what the page shows; nothing is saved.
+- **Backtest** (`backtest.py`, spec `backtest.md`): one row of the evaluation, shown in full; read-only.
 - **Files are written only on a decision** or when the weights or curve actually change, so opening a page changes nothing (tested: the app resumes the CLI's Torevia session and gets byte-identical outputs).
 
 ## Design system

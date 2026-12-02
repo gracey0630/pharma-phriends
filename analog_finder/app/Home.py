@@ -5,6 +5,7 @@ Sets up the page, the logo, the shared sidebar (scenario, your name, data) and t
   Review label reads  approve, edit or reject the agent's reads (12)    views/review.py
   Find analogs        confirm or reject candidates, with cards (13, 14)  views/finder.py
   Uptake curve        the similarity-weighted curve, weights, Bass fits  views/curve.py
+  Backtest            hide a past launch, compare the finder's curve     views/backtest.py
 
 The page scripts live in views/, not pages/: Streamlit reads a pages/ folder as its older file-based navigation until
 st.navigation runs, so a link straight to /finder after a restart showed "Page not found".
@@ -37,6 +38,8 @@ page = st.navigation({
                          url_path="finder"),
                  st.Page(HERE / "views" / "curve.py", title="Uptake curve", icon=":material/show_chart:",
                          url_path="curve")],
+    "Check": [st.Page(HERE / "views" / "backtest.py", title="Backtest", icon=":material/history:",
+                      url_path="backtest")],
 })
 
 st.session_state.setdefault("data_mode", state.default_mode())
