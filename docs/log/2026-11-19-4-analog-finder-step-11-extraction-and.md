@@ -1,0 +1,5 @@
+# 2026-11-19: Analog Finder step 11, extraction and quote checks
+
+Christina, `ch/step-11-extract`, on PR #13
+
+`research/extract.py`, `verify.py`, `__main__.py` (`python -m analog_finder.research`); spec `extract.md`; decisions.md 2026-11-19. Label fields: one model call per ORIG label (fetched through the gate), quote check with one retry, line-of-therapy cross-check and dosing readability in the new `notes` column. Launch dates: SEC EDGAR full-text search, or `--source-url`; forecasts never written. Competitors: model proposes, Drugs@FDA confirms, generic entry from Medicaid for pool brands (ANDA approval is wrong for them: Latuda 2019 vs 2023) and the first ANDA for older ones; Torevia comes out as the agreed 5. Append-only writes; new evidence columns `quote_check`, `approved_at`, `notes`. Without a Gemini key nothing is written (offline check on Latuda: label fetched, SEC refused without `SEC_USER_AGENT`). Step 10 follow-ups: `Gate.fetch` keyword-only after `field`; queue tier 2 also needs the target's route group (Torevia 36 → 32). 255 tests (30 new).
