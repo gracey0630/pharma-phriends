@@ -9,6 +9,10 @@ averages the analogs that have data that quarter, their weights renormalized amo
 Lybalvi stops before Q20), and records n_analogs. The band is the plain min-max of those analogs. n_upper_bound counts
 the analogs whose peak isn't confirmed, whose share of peak is an upper bound ("<= X").
 
+Typical-drug curve: the median share of peak by quarter over every usable analog in the target's route group, no
+matching. It's the evaluation's "all-analog median" baseline (evaluate.py), drawn next to the weighted curve so the
+forecaster sees whether the chosen analogs differ from a typical launch (decisions.md 2026-12-02).
+
 Spec: analog_finder/docs/components/curve.md
 """
 import warnings
@@ -19,6 +23,7 @@ import pandas as pd
 QUARTERS = range(0, 21)  # Q0-Q20, the Bass fit window
 WEIGHT_COLUMNS = ["analog_id", "similarity", "weight", "override_weight", "override_reason"]
 CURVE_COLUMNS = ["quarter", "weighted_share_of_peak", "band_min", "band_max", "n_analogs", "n_upper_bound"]
+TYPICAL_COLUMNS = ["quarter", "typical_share_of_peak", "p25", "p75", "n_analogs"]
 BASS_COLUMNS = ["analog_id", "drug_name", "weight", "p", "q", "m", "fit_quality", "weak_fit_flag", "low_volume"]
 CAVEATS = [
     "Illustrative: a similarity-weighted average of a few analogs, not a forecast.",
@@ -97,3 +102,21 @@ def bass_table(weight_table, bass_fits, candidates):
     t = weight_table[["analog_id", "weight"]].merge(bass_fits, on="analog_id", how="left")
     t["drug_name"] = t.analog_id.map(candidates.set_index("analog_id").drug_name)
     return t.reindex(columns=BASS_COLUMNS)
+
+
+def typical_curve(tables, route_group, exclude=()):
+    """The typical-drug curve, Q0-Q20: median share of peak (and the 25th-75th percentiles) per quarter over the
+    usable analogs in `route_group`, provisional quarters dropped, each quarter over the analogs with data then.
+    exclude: analog_ids left out (a held-out analog in a backtest). Same rule as evaluate.baselines' all-analog median."""
+    from pipeline.checks import usable
+    f = tables["analog_features"]
+    ids = set(f.analog_id[usable(f) & (f.route_group == route_group)]) - set(exclude)
+    lc = tables["launch_curves"]
+    lc = lc[lc.analog_id.isin(ids) & ~lc.provisional.astype(bool) & lc.q_since_launch.isin(QUARTERS)
+            & lc.share_of_peak.notna()]
+    g = lc.groupby("q_since_launch").share_of_peak
+    out = pd.DataFrame({"typical_share_of_peak": g.median(), "p25": g.quantile(0.25), "p75": g.quantile(0.75),
+                        "n_analogs": g.size()}).reindex(list(QUARTERS))
+    out = out.round({"typical_share_of_peak": 4, "p25": 4, "p75": 4})
+    out["n_analogs"] = out.n_analogs.fillna(0).astype(int)
+    return out.rename_axis("quarter").reset_index()[TYPICAL_COLUMNS]
