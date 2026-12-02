@@ -74,11 +74,16 @@ analog_finder/
 │   ├── verify.py             is the quote verbatim on the source page?
 │   └── __main__.py           python -m analog_finder.research ...
 │
-├── app/                      Streamlit, one file per page
-│   ├── Home.py               streamlit run analog_finder/app/Home.py
-│   └── pages/
-│       ├── 1_Review.py       Stage 1 review screen
-│       └── 2_Finder.py       finder + confirm loop + curve
+├── app/                      Streamlit, one file per page (spec and design system: docs/components/app.md)
+│   ├── Home.py               streamlit run analog_finder/app/Home.py (sidebar + navigation)
+│   ├── state.py              what pages read and write; the finder session
+│   ├── ui.py                 shared styles and components
+│   ├── demo.py               demo data: sample reads + a sandbox under data/cache/
+│   └── views/                the pages (not pages/: see app.md)
+│       ├── overview.py       where the forecast stands
+│       ├── review.py         Stage 1 review screen
+│       ├── finder.py         confirm loop with summary cards
+│       └── curve.py          weighted curve, weights, Bass fits
 ├── evaluate.py               leave-one-out holdout
 ├── tests/                    pytest, no network
 └── docs/components/          one short spec per component (template in Working agreements)
@@ -337,7 +342,7 @@ The sums run over features that both the target and the analog have. A missing f
 
 **Goal:** a person approves, edits or rejects each value before anything uses it.
 
-**Builds:** `app/Home.py`, `app/pages/1_Review.py`.
+**Builds:** `app/Home.py`, `app/views/review.py` (was `app/pages/1_Review.py`; moved 2026-12-02, app.md).
 
 **Input:** unapproved evidence rows. **Output:** the same rows updated with `approved=true`, `approved_by`, `approved_at`, or `approved=rejected` (decisions.md 2026-11-20; answers in `analog_finder/docs/components/review.md`).
 
@@ -371,7 +376,7 @@ The sums run over features that both the target and the analog have. A missing f
 
 **Goal:** the forecaster runs the D3 loop and sees the D5 curve in the browser.
 
-**Builds:** `app/pages/2_Finder.py`, using `loop.py`, `summarize.py` and `curve.py` unchanged.
+**Builds:** `app/views/finder.py` and `app/views/curve.py` (the curve got its own page), using `loop.py`, `summarize.py` and `curve.py` unchanged; answers in `analog_finder/docs/components/app.md`.
 
 **Questions to settle:**
 
@@ -422,7 +427,7 @@ These are the handoffs between modules, and changing one breaks the step downstr
 | Source gate | `research/sources.py` → extract, verify | `Gate.check(url, field=None, analog_id=None) -> Source` (raises `SourceRefused`), `.allowed`, `.filter(urls, field, analog_id) -> (kept, dropped)`, `.fetch(url, field, analog_id=) -> Fetched(url, final_url, path, content_type, redirects)` |
 | Work queue | `research/queue.py` → extract, review | `priority` (1 expected analog, 2 same area, 3 other usable), `tier`, `analog_id`, `drug_name`, `application_number`, `orig_application`, `field`, `sources`, `status` (todo / pending_review); one row per (analog, field) with no approved value |
 | Evidence row | `research/` → `analog_evidence.csv` | existing columns from `pipeline/build.py`, plus `quote`, `source_url`, `source_type`, `quote_check` (verbatim / partial / not_checked), `extracted_by` (`agent:<model>` / seed / human), `approved` (`true` / `false` = waiting / `rejected`, step 12), `approved_by`, `approved_at` (local time to the second, e.g. `2026-11-20T14:05:09`), `notes` (the agent's checks for the reviewer: line-of-therapy cross-check, unreadable dosing, dropped competitors, how far a partial quote matched; then the reviewer's edits, source checks and reject reasons). Older rows have no value in the new columns (short rows; loaders read them as blank) |
-| Review decision | `research/review.py` → app page 1, `analog_evidence.csv` | `load(path)` → every row + `row`, `status` (waiting / approved / rejected), `fingerprint`; `to_review(ev, order)`; `decide(path, row, seen, 'approve' / 'reject', reviewer, value=, quote=, checked=, reason=, note=)` rewrites that one row (raises `ReviewError`, file unchanged); approved and rejected rows are never changed |
+| Review decision | `research/review.py` → app review page, `analog_evidence.csv` | `load(path)` → every row + `row`, `status` (waiting / approved / rejected), `fingerprint`; `to_review(ev, order)`; `decide(path, row, seen, 'approve' / 'reject', reviewer, value=, quote=, checked=, reason=, note=)` rewrites that one row (raises `ReviewError`, file unchanged); approved and rejected rows are never changed |
 | LLM | `llm.py` → extract, summarize | `.generate_json(prompt, schema) -> dict`, `.name`; the schema's `title` names the prompt type; `FakeLLM` returns fixed fixtures by that title (a schema skeleton when there is none); `LLMError` when an answer lacks the schema's required keys |
 
 ## Evaluation
