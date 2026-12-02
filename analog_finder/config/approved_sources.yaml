@@ -45,7 +45,7 @@ sources:
   - name: FDA Novel Drug Approvals reports
     row: 9
     hosts: [www.fda.gov]
-    used_for: [first_in_class, n_competitors_at_launch]   # approvals after the NME compilation (decisions.md 2026-12-01)
+    used_for: [first_in_class]
 
   - name: FDA REMS list
     row: 10
@@ -54,5 +54,5 @@ sources:
 
   - name: Drugs@FDA (approval history, to check competitors' approval dates)
     row: 2
-    hosts: [www.accessdata.fda.gov, www.fda.gov]
+    hosts: [www.accessdata.fda.gov]   # www.fda.gov removed: nothing the agent fetches uses it (decisions.md 2026-12-01)
     used_for: [n_competitors_at_launch]
