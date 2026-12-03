@@ -101,7 +101,12 @@ def from_dict(spec, preferences=None):
         raise TargetError(f"target.is_estimate: expected true or false, got {is_estimate!r}")
 
     n_competitors = _number(spec, "n_competitors_at_launch", float)
-    order_of_entry = _number(spec, "entry_order", int)
+    order_of_entry = _number(spec, "entry_order", float)
+    if order_of_entry is not None:
+        if not order_of_entry.is_integer() or order_of_entry < 1:
+            raise TargetError(f"target.entry_order: a position (1st, 2nd, ...), so a whole number >= 1, "
+                              f"got {spec['entry_order']!r}")
+        order_of_entry = int(order_of_entry)
     if n_competitors is not None and n_competitors.is_integer():
         # entry order = 1 + # competitors at launch (decisions.md 2026-12-01): filled in when missing, checked when given
         if order_of_entry is None:

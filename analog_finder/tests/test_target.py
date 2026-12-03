@@ -47,6 +47,8 @@ def test_entry_order_is_one_plus_competitors(given, want):
     ({"class_broad": "L04A"}, "don't contain"),
     ({"n_competitors_at_launch": "six"}, "expected a number"),
     ({"entry_order": -1}, ">= 0"),
+    ({"entry_order": 0}, "whole number >= 1"),                   # a position starts at 1st
+    ({"entry_order": 8.7}, "whole number >= 1"),                 # was truncated to 8
     ({"is_estimate": "yes"}, "is_estimate"),
     ({"clas_narrow": "N05AX"}, "unknown field"),
 ])
