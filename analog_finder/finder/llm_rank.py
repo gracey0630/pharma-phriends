@@ -142,7 +142,7 @@ def rank(target, cands, llm=None, top_n=10, evidence=None, use_evidence=False, c
         raise RankError("the model's ranking needs GEMINI_API_KEY and GEMINI_MODEL in .env")
     text = prompt(target, cands, top_n, evidence, use_evidence)
     path = None
-    if cache_dir:
+    if cache_dir and name != "fake":  # FakeLLM answers (tests) never go in the cache
         path = Path(cache_dir) / "llm_rank" / (scenario or "default") / f"{cache_key(text, name)}.json"
         if path.exists():
             return BlindRanking(**json.loads(path.read_text()))

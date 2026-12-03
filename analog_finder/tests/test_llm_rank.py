@@ -66,7 +66,10 @@ def test_an_answer_with_no_candidate_is_an_error(ranked, schizo_target):
 
 
 def test_cached_so_the_same_question_is_asked_once(ranked, schizo_target, tmp_path):
+    llm_rank.rank(schizo_target, ranked[0], fake(), cache_dir=tmp_path, scenario="s")
+    assert not (tmp_path / "llm_rank").exists()                                 # a fake answer is never cached
     model = fake()
+    model.name = "gemini:test"
     first = llm_rank.rank(schizo_target, ranked[0], model, cache_dir=tmp_path, scenario="s")
     again = llm_rank.rank(schizo_target, ranked[0], model, cache_dir=tmp_path, scenario="s")
     assert len(model.calls) == 1 and again.picks == first.picks
