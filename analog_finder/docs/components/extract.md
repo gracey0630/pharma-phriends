@@ -1,6 +1,40 @@
 # extract and verify (step 11)
 Purpose: fill the four label-read fields (line of therapy, dosing frequency, launch date, # competitors at launch) for the analogs in the work queue, each with a value, a quote and a link, written to `data/reference/analog_evidence.csv` as unapproved rows for a person to review (step 12).
 
+## How the agent works
+**(planned)** = decided 2026-12-01, not built yet.
+
+```
+work queue ──► for each analog ──► 3 readers ──► rows (approved=false) ──► review app ──► approved ──► finder
+                                     │
+                                     ├─ label reader       ORIG label
+                                     ├─ launch-date reader  SEC filings / --source-url
+                                     └─ competitor reader   search → confirm (planned)
+              every fetch ──► the gate (approved sources only, saved unchanged, refusals logged)
+```
+
+1. **Queue** (`queue.py`): usable analog × field with no approved value, by tier (Torevia: 5 expected analogs, 32 oral nervous-system, then the rest). Items waiting for review are skipped.
+2. **Run** (`python -m analog_finder.research`): `--limit` analogs (default 5). No key → dry run. **(planned)** `--max-cost USD` stops the run at that cost.
+3. **Label reader:** ORIG label → one model call for line of therapy and dosing, each with a quote → quotes checked word for word (one retry).
+4. **Launch-date reader:** EDGAR search or `--source-url` → the model picks an actual launch (date + quote) → forecasts and dates before approval never written.
+5. **Competitor reader (planned):**
+   1. 2 searches suggest names (plain text with links);
+   2. one JSON call lists the names from both searches plus any others the model knows from memory; no cap;
+   3. free checks in local files, the rules of decisions.md 2026-11-30: novel (Type 1, alone or combined; unknown class kept and noted), approved before launch, not a long-acting injectable for an oral analog, no generic dispensed before launch;
+   4. **label check**, for names that pass: in each of the competitor's NDA/BLA applications, the newest label dated before the analog's launch (`ApplicationDocs` type 2 joined to `Submissions`; `ApplicationDocs.SubmissionType` has trailing spaces). The model reads its Indications section: same disease and setting? (quote checked). The competitor counts if any label shows it. No label before launch → `dropped: no label before launch, check by hand`. At most 30 label checks per analog, the rest logged as `not checked`;
+   5. value = number confirmed; every name logged as `kept` or `dropped: <reason>`.
+
+   *Built today:* names from the model's memory; code checks approval date, novelty, long-acting injectables and generic entry (PR #19).
+
+   *Done when:* it reproduces the 8 approved seed counts and Torevia's 7, or explains each difference, before running on Torevia's 37 analogs.
+
+   **Search results are hints:** a suggested name counts only through the checks above. Search links are logged, never fetched (they're Google redirects the gate refuses). Launch dates don't use search (step 4).
+6. **Write:** appended to `analog_evidence.csv` with `approved=false`; existing rows never change; a run report goes to `data/raw/research/runs/`.
+7. **Review** (Review page in the app): approve, edit or reject; a rejected item returns to the queue.
+8. **Use:** approved values reach `analogs.csv`, `analog_features` and the finder. They count in matching only after step 15 (`use_evidence: false` today).
+
+**Rules:** every fetch goes through the gate; code checks every value, then a person approves it; search only suggests.
+
 Input:
 - the work queue (`research/queue.py`, step 10): `todo` items only
 - sources, all fetched through the gate (`research/sources.py`): the ORIG label PDF (Drugs@FDA), SEC EDGAR filings, and Drugs@FDA's approval files in `data/raw/drugsfda/` (already downloaded by the pipeline)
@@ -34,21 +68,24 @@ Depends on: step 10 (gate and queue); the line-of-therapy categories and the com
   - competitors: each drug proposed and dropped, with why (not found in Drugs@FDA, approved after launch, not novel, long-acting injectable, generic entry before launch), and what to check on those kept
 - **Forecasts are never written as launch dates.** "Expected to be available", "will launch" and similar are `forecast`: nothing is written and the run report keeps the URL and quote, for a person to follow up (the seed 8's `[excerpt, verify]` rows are the case this prevents).
 - **Launch date precision:** `YYYY-MM-DD` when the source gives a day, `YYYY-MM` when it gives a month ("launched in February 2011"); never a made-up day. The pipeline uses the quarter only. A date before the FDA approval is never written; a quote that doesn't state the date's year is noted for the reviewer ("recently launched" can be right, so it doesn't block).
-- **Launch dates in v1 come from SEC filings only.** EDGAR full-text search is a fixed, approved API; model web search returns redirect links the gate can't check. For companies not registered with the SEC (Lundbeck / Otsuka for Rexulti, Sumitomo for Latuda) a person finds the page on an approved company source and runs `--source-url URL` for that analog; the agent extracts and checks the quote. Model web search is an open question for step 15.
+- **Launch dates in v1 come from SEC filings only.** EDGAR full-text search is a fixed, approved API; model web search returns redirect links the gate can't check. For companies not registered with the SEC (Lundbeck / Otsuka for Rexulti, Sumitomo for Latuda) a person finds the page on an approved company source and runs `--source-url URL` for that analog; the agent extracts and checks the quote. Model web search: settled 2026-12-01, not used for launch dates in v1 (How the agent works).
 - **Competitors are counted by code, not the model.** The model proposes names (brand, active ingredient, approval year, why it's the same disease and setting); code finds each in Drugs@FDA (`Products.txt` by brand, then the application's ORIG approval in `Submissions.txt`), keeps it only if approved before the analog's launch and novel (submission class Type 1, alone or combined, e.g. 1/4; an unknown class is kept and noted), drops it if it's a long-acting injectable and the analog is oral, and drops it if its generic entered before the launch. **Generic entry:** for a brand in our pool, the first quarter a generic was dispensed in Medicaid (`analogs.csv` `generic / exclusivity date`; blank = none yet); for other brands, Medicaid's first generic quarter looked up directly (`MedicaidGenerics`), never earlier than the first ANDA approval. The ANDA approval is the proxy only where Medicaid can't tell: approved before 2010, no generic NDC listed, or the brand itself not dispensed in Medicaid. A generic approved but never dispensed isn't entry (Fanapt) and is noted for the reviewer. ANDA approval alone is wrong: a settlement can delay the launch for years (Latuda: ANDA approved 2019-01, generic dispensed 2023Q1; Rexulti: ANDA approved 2022-08, no generic dispensed). On Torevia's launch (2027-01), given a hand-written list of 30 antipsychotic brands, the rules keep 7: Fanapt, Rexulti, Vraylar, Caplyta, Lybalvi, Cobenfy and Bysanti (decisions.md 2026-11-30). Code can only check what the model proposes, so a missed competitor isn't caught. The value is the number kept. The quote lists them in the seed 8's format: `[derived, verify each date] approved for the same indication before launch: Abilify (2002-11-15), ...`. Source: the Drugs@FDA page of the analog's application.
 - **Launch point for competitors:** the approved launch date if there is one, else the analog's launch quarter (first SDUD quarter), as in `analog_features`.
 - **Re-runs:** only `todo` queue items are read, so an (analog, field) with any row waiting for review is skipped. `--redo` reads it again but still skips writing when the new value and quote match an existing row.
 - **No ORIG label, no SEC hit, model says `not stated` / none:** nothing is written for a missing source (the run report says why, and the item stays `todo`). A label that's read but doesn't say (line of therapy `not stated`) is written, since that's a real reading a person can approve.
 - **Append only:** rows are only ever appended. Before writing, the existing rows are read back after the write and compared; any difference aborts and restores the file. The header gains `quote_check`, `approved_at` and `notes` (blank for older rows).
-- **`extracted_by`** is `agent:<llm name>` (e.g. `agent:gemini:gemini-2.5-flash`); `extracted_at` the run date.
+- **`extracted_by`** is `agent:<llm name>` (e.g. `agent:gemini:gemini-4-hydrogen`); `extracted_at` the run date.
 - **Prompts** name the schema (`label_read`, `launch_date`, `competitors`) so `FakeLLM` fixtures drive the tests; tests use saved label text and saved SEC pages, never the network.
 
 - **Without a Gemini key nothing is written:** the model is `FakeLLM`, so the run is a dry run that still fetches the label, checks the gate and Drugs@FDA, and prints what it would do. `--limit` (default 5 analogs a run) keeps a live run small.
 
 Result (2026-11-19, offline, `FakeLLM`): `--analogs latuda_oral` fetches Latuda's ORIG label (`200603s000lbl.pdf`) through the gate; the SEC search is refused until `SEC_USER_AGENT` is set; Drugs@FDA lookups run; nothing written. 29 tests (`tests/test_extract.py`) on a saved label, saved SEC pages and a Drugs@FDA stub. The live run waits for a Gemini key.
 
+## Planned: model and cost (decisions.md 2026-12-01)
+`gemini-4-hydrogen`, thinking set per call (steps 3–5), no `temperature`. `--max-cost USD` adds up each call's actual token cost and stops before the next call at the limit; the run report shows cost per analog.
+
 ## Open questions
-- Model web search for launch dates (step 15, when scaling past Torevia's analogs): worth resolving grounding redirect links through the gate?
+- ~~Model web search for launch dates~~ Settled 2026-12-01: not in v1; search suggests competitor names only (step 5).
 - Retrying a rejected read (step 15, once rejections start): today a rejected item goes back to `todo`, but the next run isn't told what was rejected or why, and doesn't avoid the rejected link; a repeat of the same value and quote is skipped, so the item can stay `todo` for good. Proposal: label fields (line of therapy, dosing) stay on the ORIG label, with the rejected value and reason given to the model; launch dates and competitor counts skip the rejected `source_url` and try the next hit (or a person's `--source-url`); a retry with nothing new reports "no new source found; needs a person". Decides: team (raised by Grace, 2026-11-24).
 - ~~Whether a `partial` quote should block approval~~ Settled in step 12: it doesn't, but approving needs the reviewer's "checked against the source" tick (review.md).
 
