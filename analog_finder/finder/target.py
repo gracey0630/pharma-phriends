@@ -7,7 +7,8 @@ order_of_entry, n_competitors), which the rest of the finder reads.
 Required: name, indication, class_narrow (ATC 4), route_group. class_broad (ATC 3) and therapeutic_area (ATC 1) are
 derived from the ATC 4 code when not given. line_of_therapy, when given, is one of first / later / any / not stated
 (what the target's label says about prior therapy). Pre-launch numbers (# competitors, order of entry) are estimates for a
-target, so they carry is_estimate (default true).
+target, so they carry is_estimate (default true). entry_order is 1 + n_competitors_at_launch (decisions.md 2026-12-01):
+filled in from it when left out, and a scenario that gives both and disagrees is refused.
 
 Spec: analog_finder/docs/components/target.md
 """
@@ -99,6 +100,24 @@ def from_dict(spec, preferences=None):
     if not isinstance(is_estimate, bool):
         raise TargetError(f"target.is_estimate: expected true or false, got {is_estimate!r}")
 
+    n_competitors = _number(spec, "n_competitors_at_launch", float)
+    order_of_entry = _number(spec, "entry_order", float)
+    if order_of_entry is not None:
+        if not order_of_entry.is_integer() or order_of_entry < 1:
+            raise TargetError(f"target.entry_order: a position (1st, 2nd, ...), so a whole number >= 1, "
+                              f"got {spec['entry_order']!r}")
+        order_of_entry = int(order_of_entry)
+    if n_competitors is not None and n_competitors.is_integer():
+        # entry order = 1 + # competitors at launch (decisions.md 2026-12-01): filled in when missing, checked when given
+        if order_of_entry is None:
+            order_of_entry = int(n_competitors) + 1
+        elif order_of_entry != n_competitors + 1:
+            raise TargetError(f"target.entry_order: must be 1 + n_competitors_at_launch ({int(n_competitors) + 1}), "
+                              f"got {spec['entry_order']!r} (decisions.md 2026-12-01; or leave it out)")
+    elif n_competitors is not None and order_of_entry is not None:
+        raise TargetError(f"target.entry_order: n_competitors_at_launch {spec['n_competitors_at_launch']!r} isn't a "
+                          "whole number, so entry_order (1 + it) can't be checked; give whole numbers")
+
     scored = {"name", "indication", "class_narrow", "class_broad", "therapeutic_area", "route_group", "dosage_form",
               "line_of_therapy", "dosing_frequency", "n_competitors_at_launch", "entry_order", "is_estimate"}
     return Target(
@@ -108,8 +127,8 @@ def from_dict(spec, preferences=None):
         dosage_form=str(spec.get("dosage_form") or "").strip(),
         line_of_therapy=line,
         dosing_frequency=str(spec.get("dosing_frequency") or "").strip(),
-        n_competitors=_number(spec, "n_competitors_at_launch", float),
-        order_of_entry=_number(spec, "entry_order", int),
+        n_competitors=n_competitors,
+        order_of_entry=order_of_entry,
         is_estimate=is_estimate,
         preferences=dict(preferences or {}),
         extra={k: v for k, v in spec.items() if k not in scored},

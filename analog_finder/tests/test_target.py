@@ -25,7 +25,20 @@ def test_numbers_and_preferences():
     assert t.preferences == {"atc4": 0.5}
 
 
+@pytest.mark.parametrize("given, want", [
+    ({"n_competitors_at_launch": 7}, 8),                         # filled in: 1 + # competitors (decisions.md 2026-12-01)
+    ({"n_competitors_at_launch": 0}, 1),                         # first to market
+    ({"n_competitors_at_launch": 7, "entry_order": 8}, 8),       # both given and agree
+    ({"entry_order": 4}, 4),                                     # no competitor count: kept as given
+    ({"n_competitors_at_launch": 6.5}, None),                    # not a whole number: nothing to derive
+])
+def test_entry_order_is_one_plus_competitors(given, want):
+    assert tg.from_dict({**BASE, **given}).order_of_entry == want
+
+
 @pytest.mark.parametrize("change, message", [
+    ({"n_competitors_at_launch": 7, "entry_order": 7}, r"1 \+ n_competitors_at_launch \(8\)"),
+    ({"n_competitors_at_launch": 6.5, "entry_order": 7}, "whole number"),
     ({"route_group": None}, "missing required"),
     ({"indication": "  "}, "missing required"),
     ({"route_group": "iv"}, "route_group"),
@@ -34,6 +47,8 @@ def test_numbers_and_preferences():
     ({"class_broad": "L04A"}, "don't contain"),
     ({"n_competitors_at_launch": "six"}, "expected a number"),
     ({"entry_order": -1}, ">= 0"),
+    ({"entry_order": 0}, "whole number >= 1"),                   # a position starts at 1st
+    ({"entry_order": 8.7}, "whole number >= 1"),                 # was truncated to 8
     ({"is_estimate": "yes"}, "is_estimate"),
     ({"clas_narrow": "N05AX"}, "unknown field"),
 ])
