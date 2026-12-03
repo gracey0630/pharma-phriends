@@ -4,11 +4,14 @@ Column names match data/processed/ and data/reference/analog_evidence.csv (docs/
 the tests need carry values.
 """
 import textwrap
+from pathlib import Path
 
 import pandas as pd
 import pytest
 
 from pipeline.build import EVIDENCE_COLS
+
+APP = Path(__file__).resolve().parents[1] / "app"
 
 ANALOGS = ["alpha_oral", "beta_oral", "gamma_sc"]
 
@@ -177,3 +180,25 @@ def schizo_target():
                       "class_narrow": "N05AX", "route_group": "oral", "dosage_form": "TABLET",
                       "line_of_therapy": "later", "dosing_frequency": "once daily",
                       "n_competitors_at_launch": 6})
+
+
+# --- the app, headless ----------------------------------------------------------------------------------------
+
+@pytest.fixture
+def run_app(tmp_path):
+    """Run an app page headless, through Home.py as `streamlit run` does:
+    run_app("views/finder.py", evidence_file, reviewer="Grace") -> AppTest after its first run.
+
+    The page reads and writes temp files only (session `evidence_path` and `scenario_out`, which state.py honours
+    before the data mode), so the team's files and the demo sandbox are never touched."""
+    def run(page, evidence, scenario_out=None, **session):
+        from streamlit.testing.v1 import AppTest
+        at = AppTest.from_file(str(APP / "Home.py"), default_timeout=120)
+        at.session_state["data_mode"] = "demo"
+        at.session_state["evidence_path"] = str(evidence)
+        at.session_state["scenario_out"] = str(scenario_out or tmp_path / "scenarios_out")
+        for k, v in session.items():
+            at.session_state[k] = v
+        at.switch_page(page)
+        return at.run()
+    return run

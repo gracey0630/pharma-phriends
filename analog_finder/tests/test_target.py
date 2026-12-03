@@ -51,7 +51,7 @@ def test_scenario_without_target_block(scenarios_dir):
 def test_committed_torevia_loads():
     t = tg.load_target("torevia")
     assert (t.name, t.atc4, t.route_group, t.dosing_frequency) == ("Torevia", "N05AX", "oral", "once daily")
-    assert t.n_competitors == 5 and t.order_of_entry == 7 and t.is_estimate
+    assert t.n_competitors == 7 and t.order_of_entry == 8 and t.is_estimate
     assert t.extra["launch_date"] == "2027-01"
 
 

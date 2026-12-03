@@ -37,7 +37,7 @@ Tables, columns, sources, dependencies and owners, following the [user journey](
 | 14 | market category | NDC Directory `MARKETINGCATEGORYNAME` | all |
 | 15 | dosage form | NDC Directory `DOSAGEFORMNAME` values | all |
 | 16 | indication | NME compilation `Approved Use(s)` (indication at original approval) | all |
-| 17 | # competitors at launch | Label read. Branded novel drugs (NME NDA or new BLA, any class or route) approved for the same disease and treatment setting as the analog's first indication, before its launch, with no generic entry by then; excludes biosimilars and withdrawn drugs. Counted from Drugs@FDA's full history, not the pool; not by ATC 4 (decisions.md 2026-11-19) | seed 8 |
+| 17 | # competitors at launch | Label read. Branded novel drugs (NME NDA or new BLA, any class or route) approved for the same disease and treatment setting as the analog's first indication, before its launch, with no generic entry by then; excludes biosimilars and withdrawn drugs. Counted from Drugs@FDA's full history, not the pool; not by ATC 4 (decisions.md 2026-11-19). Generic entry = a generic dispensed, not only approved; long-acting injectables and daily orals are different settings (decisions.md 2026-11-30) | seed 8 |
 | 18 | novel drugs | `True` for every row: the pool comes from the NME compilation | all |
 | 19 | launch date | Label read: first commercial availability (press release / trade press). `YYYY-MM` when only the month is known | seed 7 (Cosentyx not found) |
 | 20 | class (narrow) | RxClass ATC level 4, e.g. `L04AC Interleukin inhibitors`; the brand's own class, not those of combination products or topical forms ([data_sources.md](data_sources.md)) | all RxClass knows |
@@ -114,14 +114,14 @@ Update in the PR that changes a table. Status: not started / in progress / built
 | `launch_curves` | B | 4 | built (`pipeline/curves.py`); no `trx_per_1k_enrollees` (no normalization in v1) |
 | `analog_evidence` | C | 2 | in progress: 4 fields × seed 8 analogs, 27 of 31 approved, plus the 8 line-of-therapy categories (approved 2026-11-20); label-reads plan below. Label Research Agent (`analog_finder/research/`): source gate and queue built (step 10), extraction and quote checks built (step 11; runs live once a Gemini key is set); review screen built (step 12, `streamlit run analog_finder/app/Home.py`; rejected rows are `approved=rejected`) |
 | `analog_features` | D | 2 | built (`pipeline/features.py`) for the columns code can fill; label-read match fields, `rems`, `limited_distribution` wait on approved evidence |
-| `analog_recommendations` | D | 2 | built for the CLI (`analog_finder/finder/`: filters, TF-IDF embeddings, hybrid score, confirm loop; plan steps 3–6); summary cards and the app page not started (steps 13–14); demo output in `data/scenarios/torevia/` |
+| `analog_recommendations` | D | 2 | built (`analog_finder/finder/`: filters, TF-IDF embeddings, hybrid score, confirm loop, summary cards; plan steps 3–6, 13), in the CLI and the app's finder page (step 14, which saves after each decision); demo output in `data/scenarios/torevia/` |
 | Embedding cache (`data/cache/`) | D | 2 | built (`finder/embed.py`, step 4); used by fixed-model embedders only (RxBERT, step 9; TF-IDF isn't cached), so it fills only when RxBERT runs |
 | `target_drug` | E | 1 | built (`finder/target.py`, step 2); Torevia's profile in `analog_finder/scenarios/torevia.yaml` |
 | `market_size` | E | 3 | not started |
 | `epi_funnel` | E | 3 | not started (prototype for Ibrance 1L mBC in `6e92c63`) |
 | `bass_fits` | E | 4 | built (`pipeline/bass.py`) for analogs with enough data |
-| `analog_weights` | E | 4 | built (`finder/curve.py`, step 7) |
-| `uptake_curve` | E | 4 | built (`finder/curve.py`, step 7); adds `n_upper_bound` |
+| `analog_weights` | E | 4 | built (`finder/curve.py`, step 7); overrides with reasons also from the app's curve page (step 14) |
+| `uptake_curve` | E | 4 | built (`finder/curve.py`, step 7); adds `n_upper_bound`; shown on the app's curve page (step 14) |
 
 ---
 
@@ -273,7 +273,7 @@ Every ORIG approval under the route group's applications (`kind` = original), pl
 
 | Table | One row per | Columns | Created by |
 |---|---|---|---|
-| `target_drug` | scenario | name, indication, target_patient_definition, class_narrow (ATC 4), class_broad (ATC 3), therapeutic_area (ATC 1), route_group, dosage_form, line_of_therapy, entry_order, first_definition (class / indication / line), expected_n_entrants, n_competitors_at_launch (+ is_estimate), efficacy_safety_vs_soc, dosing_frequency, days_supply, dosing_vs_alternatives, launch_date, preferences (feature-weight overrides, D7). Route group derived the same way as for analogs. line_of_therapy is on the analogs' basis: what the target's (draft) label says about prior therapy (e.g. `any` when it sets no requirement); practice patterns (e.g. step therapy after generics) go in target_patient_definition (decisions.md 2026-11-18). Required vs. optional fields set in plan step 2 | Forecaster (step 1), saved as `analog_finder/scenarios/<scenario>.yaml` |
+| `target_drug` | scenario | name, indication, target_patient_definition, class_narrow (ATC 4), class_broad (ATC 3), therapeutic_area (ATC 1), route_group, dosage_form, line_of_therapy, entry_order, first_definition (class / indication / line), expected_n_entrants, n_competitors_at_launch (+ is_estimate), efficacy_safety_vs_soc, dosing_frequency, days_supply, dosing_vs_alternatives, launch_date, preferences (feature-weight overrides, D7). Route group derived the same way as for analogs. entry_order = 1 + n_competitors_at_launch, the target's position among the branded options at launch (decisions.md 2026-12-01). line_of_therapy is on the analogs' basis: what the target's (draft) label says about prior therapy (e.g. `any` when it sets no requirement); practice patterns (e.g. step therapy after generics) go in target_patient_definition (decisions.md 2026-11-18). Required vs. optional fields set in plan step 2 | Forecaster (step 1), saved as `analog_finder/scenarios/<scenario>.yaml` |
 | `analog_recommendations` | scenario × analog shown | scenario, analog_id, rank, similarity, decision (shown / confirmed / rejected), reason, decided_by, decided_at | Code filters + scores (deterministic); the model writes a summary card per candidate (not stored here); forecaster confirms or rejects one at a time, a rejection fetches the next-ranked candidate, stop at 3–5 confirmed (step 2; D3, D4) |
 | `market_size` | scenario | entry_order, n_entrants_low/high, alpha_low/high, peak_share_low/base/high, differentiation_adj + reason, M_low/base/high | Forecaster inputs + Zipf code (step 3) |
 | `epi_funnel` (optional) | indication × step | stage, low/base/high, source_url, source_file, source_type | Manual from SEER / CDC / literature (step 3) |

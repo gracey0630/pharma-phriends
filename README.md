@@ -51,9 +51,10 @@ python -m analog_finder.evaluate                                  # leave-one-ou
 python -m analog_finder.evaluate --embedders tfidf rxbert         # compare embedders (step 9; downloads RxBERT once)
 python -m analog_finder.research.queue --scenario torevia         # label reads still needed, in order (step 10)
 python -m analog_finder.research --analogs latuda_oral            # label research agent (step 11); writes only with a Gemini key
-streamlit run analog_finder/app/Home.py                           # app: review page (step 12); finder page in step 14
+streamlit run analog_finder/app/Home.py                           # app: overview, review, finder, uptake curve (steps 12, 14)
+python -m analog_finder.app.demo                                  # rebuild the app's demo sample reads (from the ORIG labels)
 ```
-Outputs: `data/scenarios/torevia/` (`analog_recommendations.csv`, `analog_weights.csv`, `uptake_curve.csv`); `--until filters|embed|score|loop` stops early; `--resume` continues a saved session.
+Outputs: `data/scenarios/torevia/` (`analog_recommendations.csv`, `analog_weights.csv`, `uptake_curve.csv`); `--until filters|embed|score|loop` stops early; `--resume` continues a saved session. The app opens in **Demo data** mode while there's no `GEMINI_API_KEY` (sample label reads and the Torevia session in a sandbox under `data/cache/app_demo/`; the team's files aren't written); switch to **Team files** in the sidebar to work on the real files.
 
 ## Working together
 - Workstreams (0, A–E) and what each owns: [data_model.md](docs/data_model.md#workstreams).
