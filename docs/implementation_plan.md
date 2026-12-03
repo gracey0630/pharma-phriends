@@ -328,7 +328,7 @@ The sums run over features that both the target and the analog have. A missing f
 
 **Depends on:** the line-of-therapy category change, as its own PR before this step (done, decisions.md 2026-11-19): line of therapy stored as `first` / `later` / `any` / `not stated`, returned by the agent with its quote and approved by the reviewer; `score.py` matches on the category and keeps its keyword reader as a cross-check (`score.line_cross_check`, for this step's checks). The seed 8 values are categorized as unapproved rows.
 
-**Competitor definition** (settled, decisions.md 2026-11-19): branded novel drugs (NME NDA or new BLA, any class or route) approved for the same disease and treatment setting as the analog's first indication, before its launch, with no generic entry by then; biosimilars and withdrawn drugs excluded; counted from Drugs@FDA's full history, not the pool. Not by ATC 4.
+**Competitor definition** (settled, decisions.md 2026-11-19): branded novel drugs (NME NDA or new BLA, any class or route) approved for the same disease and treatment setting as the analog's first indication, before its launch, with no generic entry by then; biosimilars and withdrawn drugs excluded; counted from Drugs@FDA's full history, not the pool. Not by ATC 4. Generic entry = a generic dispensed, not only approved; long-acting injectables and daily orals are different settings (decisions.md 2026-11-30).
 
 **Questions to settle:**
 
