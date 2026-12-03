@@ -13,6 +13,7 @@ Decisions made:
 - **Class codes:** `class_narrow` may be a code (`N05AX`) or a label (`N05AX Other antipsychotics`); only the code is kept. `class_broad` and `therapeutic_area` are derived from it (first 4 characters, first character) when not given, and must agree with it when given.
 - **Route group** must be `oral` or `sc`, the same route groups the pipeline gives analogs, so the route filter can't silently drop every match.
 - **Pre-launch estimates allowed:** `n_competitors_at_launch` and `entry_order` are numbers ≥ 0 and carry `is_estimate` (default true).
+- **Entry order = 1 + # competitors at launch** (decisions.md 2026-12-01), enforced here: when `entry_order` is left out it's filled in from a whole-number `n_competitors_at_launch`; when both are given and disagree, the scenario is refused. `entry_order` alone (no competitor count) is kept as given.
 - **Unknown keys are errors**, as in step 1, so a typo fails instead of being ignored.
 - **Torevia's profile** is copied from [example_drug.md](../../../docs/example_drug.md). Its indication sentence is written in the style of the analogs' NME-compilation text ("TOREVIA is indicated for …"), so the text similarity compares like with like.
 
