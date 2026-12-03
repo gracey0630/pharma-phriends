@@ -165,3 +165,21 @@ def test_demo_sandbox_copies_and_never_writes_the_team_files(tmp_path, team_evid
     assert sorted(f.name for f in (root / "torevia").glob("*.csv")) == sorted(f.name for f in COMMITTED.glob("*.csv"))
     demo.reset(tmp_path / "sandbox")
     assert not (tmp_path / "sandbox").exists()
+
+
+def test_finder_blind_ranking_toggle(run_app, team_evidence, monkeypatch):
+    """Off by default and disabled without a key; on, the model's picks show next to the score's, which still decide."""
+    from analog_finder.app import state
+    monkeypatch.setattr(state, "env", lambda name, default=None: None)
+    at = run_app("views/finder.py", team_evidence)
+    toggle = at.toggle(key="llm_rank_on")
+    assert toggle.disabled and not toggle.value and "GEMINI_API_KEY" in toggle.help
+    top5 = shown(at)
+
+    answer = {"ranking": [{"analog_id": a, "reason": "Same disease."} for a in reversed(top5)]}
+    at = run_app("views/finder.py", team_evidence, rank_llm_fixtures={"blind_ranking": answer}, llm_rank_on=True)
+    assert not at.exception and not at.warning
+    assert shown(at) == top5                                                     # the score's order decides
+    assert at.expander[0].label == "Model's blind ranking: 5 of the top 5 agree"
+    assert [m.value for m in at.metric][:2] == ["5 of 5", "5 of 10"]
+    assert f"model #5" in " ".join(h.proto.body for h in at.get("html"))         # badge on the top card
