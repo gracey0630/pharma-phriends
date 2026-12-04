@@ -164,7 +164,7 @@ def rank(target, cands, llm=None, top_n=10, evidence=None, use_evidence=False, c
 # --- the comparison (code, not the model) -----------------------------------------------------------------------
 
 MOVE = 3  # in both top lists but this many places apart or more: a difference worth looking at
-KINDS = ("moved down", "moved up", "model only", "score only", "agrees")  # the display order of the differences
+KINDS = ("moved down", "moved up", "model only", "score only", "agrees")
 
 
 def kind(where, model_rank, score_rank):

@@ -186,3 +186,5 @@ def test_finder_blind_ranking_toggle(run_app, team_evidence, monkeypatch):
     assert "model #5" in html                                                     # on the top card
     assert html.count('class="af-so-row af-so-moved"') == 2 and html.count('class="af-so-row af-so-score"') == 5
     assert "Agrees on" in html
+    assert html.rindex("af-so-row af-so-moved") < html.index("af-so-row af-so-score")  # ranking order: model's picks first
+    assert at.toggle(key="llm_rank_on").label == "Show second opinion"

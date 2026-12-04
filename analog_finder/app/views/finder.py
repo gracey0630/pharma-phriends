@@ -40,9 +40,9 @@ with st.container(horizontal=True, gap="small"):
              help="After the hard filters (D1, D2): usable in the checks.md funnel and in the target's route group.")
 
 can_rank, why_not = state.rank_available()
-st.toggle("Show the model's blind ranking", key="llm_rank_on", disabled=not can_rank, on_change=state.forget_blind,
+st.toggle("Show second opinion", key="llm_rank_on", disabled=not can_rank, on_change=state.forget_blind,
           **({} if "llm_rank_on" in st.session_state else {"value": state.rank_on(fd)}),
-          help=why_not or "A second opinion: the model ranks the candidates from their drug information alone, "
+          help=why_not or "The model ranks the candidates from their drug information alone, "
                           "without the scores, and its picks are shown next to the score's. The score's ranking is "
                           "the one you decide on.")
 blind, compared = None, None

@@ -13,8 +13,8 @@ from analog_finder.research import review
 
 INK, MUTED, LINE, TINT, ACCENT = "#17262B", "#5B6B70", "#D3DCDF", "#EEF2F3", "#0B6E80"
 GREEN, AMBER, RED, VIOLET = "#1E7A4C", "#A35A08", "#B42318", "#5B4C9A"
-# The model's second opinion: a pale violet panel; rows tinted violet (model only), teal (score only), amber (moved)
-SO_BG, SO_LINE, SO_MODEL, SO_SCORE, SO_MOVED = "#F4F2FA", "#DDD8EE", "#ECE8F6", "#E3F0F2", "#FBF1E4"
+# The model's second opinion: a pale violet panel; rows tinted blue (model only), teal (score only), amber (moved)
+SO_BG, SO_LINE, SO_MODEL, SO_SCORE, SO_MOVED = "#F4F2FA", "#DDD8EE", "#DDE7F7", "#E3F0F2", "#FBF1E4"
 
 CSS = f"""
 <style>
@@ -84,7 +84,7 @@ a:focus-visible, button:focus-visible {{ outline: 2px solid var(--af-accent); ou
 .af-step-body {{ color: var(--af-ink); margin: 0; line-height: 1.5; }}
 .af-step-note {{ color: var(--af-muted); font-size: 0.87rem; margin: 0.15rem 0 0; }}
 
-/* The model's second opinion (llm_rank.md): an add-on, so its own ground. Violet = the model, teal = the score. */
+/* The model's second opinion (llm_rank.md): an add-on, so its own pale violet ground. */
 .st-key-second-opinion [data-testid="stExpander"] details {{ background: {SO_BG}; border-color: {SO_LINE}; }}
 .st-key-second-opinion [data-testid="stExpander"] summary {{ background: {SO_BG}; }}
 .af-so-meta {{ color: var(--af-muted); font-size: 0.87rem; margin: 0 0 0.6rem; line-height: 1.5; }}
@@ -214,13 +214,10 @@ def _rank(r):
 
 
 def second_opinion(table, names, n):
-    """HTML for the comparison: where the model differs (one tinted row each, the model's reason in full), what
+    """HTML for the comparison, in ranking order: where the model differs (one tinted row each, its reason in full), what
     both agree on (one line), and the full side-by-side table behind a disclosure. table: llm_rank.compare's."""
-    from analog_finder.finder.llm_rank import KINDS
-    order = {k: i for i, k in enumerate(KINDS)}
-    rows = table.assign(_o=table.kind.map(order),
-                        _r=table.model_rank.astype("Float64").fillna(table.score_rank.astype(float)))
-    differ = rows[rows.kind != "agrees"].sort_values(["_o", "_r"])
+    rows = table  # by ranking: the model's picks in its order, then the score's other picks in theirs (compare)
+    differ = rows[rows.kind != "agrees"]
     out = ['<div class="af-label">Where it differs</div>' if len(differ) else
            '<div class="af-label">No differences: both top lists hold the same analogs, within 2 places</div>']
     for r in differ.itertuples(index=False):
@@ -242,7 +239,7 @@ def second_opinion(table, names, n):
         f"<td>{esc(names.get(r.analog_id, r.analog_id))}</td><td class=\"af-num\">{_rank(r.score_rank)}</td>"
         f'<td class="af-num">{_rank(r.model_rank)}</td><td class="af-num">{r.similarity:.2f}</td>'
         f"<td>{esc(r.reason)}</td></tr>"
-        for r in rows.sort_values(["_r", "score_rank"]).itertuples(index=False))
+        for r in rows.itertuples(index=False))
     out.append(f'<details class="af-so-all"><summary>Full side-by-side table ({len(rows)} rows)</summary>'
                '<table class="af-table"><tr><th></th><th>Analog</th><th class="af-num">Score</th>'
                '<th class="af-num">Model</th><th class="af-num">Similarity</th><th>Model\'s reason</th></tr>'
