@@ -511,10 +511,12 @@ class Summarizer:
 def render(card, width=100):
     """Plain text for the CLI."""
     lines = [f"#{card['rank']} {card['drug_name']}, similarity {card['similarity']:.2f}: {card['headline']}"]
+    def sentences(items):  # the template writes sentences; a model's points may lack the full stop
+        return " ".join(x if x.rstrip().endswith((".", "!", "?")) else x.rstrip() + "." for x in items)
     if card["similarities"]:
-        lines.append("   alike:     " + "; ".join(card["similarities"]))
+        lines.append("   alike:     " + sentences(card["similarities"]))
     if card["differences"]:
-        lines.append("   different: " + "; ".join(card["differences"]))
+        lines.append("   different: " + sentences(card["differences"]))
     if card["score_breakdown"]:
         lines.append("   scored on: " + ", ".join(f"{FEATURE_LABELS.get(k, k)} {v['score']:.2f} (weight {v['weight']:g})"
                                                for k, v in card["score_breakdown"].items()))

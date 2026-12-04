@@ -105,6 +105,7 @@ def test_render_is_plain_text(ranked, schizo_target):
     text = summarize.render(make(ranked, schizo_target, "o02_oral"))
     lines = text.splitlines()
     assert lines[0].startswith("#2 Otwo, similarity ") and lines[1].startswith("   alike:")
+    assert ".;" not in text and "class (ATC 4). Both are indicated for schizophrenia." in lines[1]
     assert any(l.startswith("   scored on:") and "indication text" in l for l in lines)
     assert any(l.startswith("   flags:") for l in lines)
 
