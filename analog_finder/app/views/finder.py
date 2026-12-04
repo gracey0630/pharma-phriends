@@ -146,16 +146,15 @@ def candidate(analog_id):
 
 
 def blind_panel(table, summary):
-    """The model's second opinion, as an add-on: collapsed, on its own pale violet ground, differences first."""
+    """The model's second opinion, as an add-on: collapsed, on its own pale violet ground, in ranking order."""
     rho = "n/a" if summary["spearman"] is None else f"{summary['spearman']:+.2f}"
-    n_diff = summary["n_differences"]
     with st.container(key="second-opinion"), st.expander(
-            f"Second opinion: agrees on {summary['overlap_top_k']} of the top {summary['top_k']} · "
-            f"{n_diff} difference{'s' if n_diff != 1 else ''}", icon=":material/smart_toy:"):
+            f"Second opinion: agrees on {summary['overlap_top_k']} of the top {summary['top_k']} and "
+            f"{summary['overlap_top_n']} of the top {summary['n']}", icon=":material/smart_toy:"):
         st.html(f'<p class="af-so-meta">{ui.esc(blind.model)} picked its top {summary["n"]} of '
                 f"{summary['n_candidates']} from the drug information alone (class, route and form, indication at "
-                f"approval), without the scores. Agrees on {summary['overlap_top_k']} of the top {summary['top_k']} "
-                f"and {summary['overlap_top_n']} of the top {summary['n']}; rank correlation {rho}. "
+                f"approval), without the scores. "
+                f"Rank correlation of its picks with the score's ranks: {rho}. "
                 "The list you decide on below is the score's.</p>")
         st.html(ui.second_opinion(table, drug, summary["n"]))
         if blind.problems:
