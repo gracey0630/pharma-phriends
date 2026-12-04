@@ -16,7 +16,7 @@ if str(ROOT) not in sys.path:  # streamlit puts only the app folder on the path
 import streamlit as st  # noqa: E402
 
 from analog_finder.app import state, ui  # noqa: E402
-from analog_finder.finder import loop, summarize  # noqa: E402
+from analog_finder.finder import llm_rank, loop, summarize  # noqa: E402
 from analog_finder.research import review  # noqa: E402
 
 name = state.scenario()
@@ -32,12 +32,28 @@ ui.header("Find analogs",
           "confirmed.")
 with st.container(horizontal=True, gap="small"):
     if state.mode() == "demo":
-        st.badge("Demo data", icon=":material/science:", color="violet",
+        st.badge("Demo data", icon=":material/science:", color="orange",
                  help="Decisions go to a sandbox copy; the team's files aren't changed.")
     label, why = state.card_source(fd)
     st.badge(label, icon=":material/description:", color="gray", help=why)
     st.badge(f"{len(fd.candidates)} usable {t.route_group} analogs", icon=":material/filter_alt:", color="gray",
              help="After the hard filters (D1, D2): usable in the checks.md funnel and in the target's route group.")
+
+can_rank, why_not = state.rank_available()
+st.toggle("Show second opinion", key="llm_rank_on", disabled=not can_rank, on_change=state.forget_blind,
+          **({} if "llm_rank_on" in st.session_state else {"value": state.rank_on(fd)}),
+          help=why_not or "The model ranks the candidates from their drug information alone, "
+                          "without the scores, and its picks are shown next to the score's. The score's ranking is "
+                          "the one you decide on.")
+blind, compared = None, None
+if can_rank and st.session_state.get("llm_rank_on"):
+    with st.spinner("Asking the model for its ranking..."):
+        blind, rank_problem = state.blind_ranking(fd, name)
+    if rank_problem:
+        st.warning(rank_problem, icon=":material/smart_toy:")
+    else:
+        compared = llm_rank.compare(fd.scores, blind, q.top_k)
+model_rank = {} if blind is None else {p["analog_id"]: p["model_rank"] for p in blind.picks}
 
 problem = state.summarizer(fd)[1]
 if problem:
@@ -75,6 +91,9 @@ def candidate(analog_id):
             meta = [f"#{c['rank']}", f'<span class="af-id">{ui.esc(analog_id)}</span>']
             if fd.launch.get(analog_id):
                 meta.append(f"launched {ui.esc(fd.launch[analog_id])}")
+            if blind is not None:
+                meta.append(f"model #{model_rank[analog_id]}" if analog_id in model_rank
+                            else f"not in the model's top {blind.top_n}")
             st.html(f'<div class="af-muted" style="font-size:.85rem">{" · ".join(meta)}</div>')
             st.subheader(c["drug_name"], anchor=False)
             st.html(f'<p style="margin:0;line-height:1.45">{ui.esc(headline(c))}</p>')
@@ -126,9 +145,27 @@ def candidate(analog_id):
                                                              f"{drug[nxt]} is now shown" if nxt else ""))
 
 
+def blind_panel(table, summary):
+    """The model's second opinion, as an add-on: collapsed, on its own pale violet ground, in ranking order."""
+    rho = "n/a" if summary["spearman"] is None else f"{summary['spearman']:+.2f}"
+    with st.container(key="second-opinion"), st.expander(
+            f"Second opinion: agrees on {summary['overlap_top_k']} of the top {summary['top_k']} and "
+            f"{summary['overlap_top_n']} of the top {summary['n']}", icon=":material/smart_toy:"):
+        st.html(f'<p class="af-so-meta">{ui.esc(blind.model)} picked its top {summary["n"]} of '
+                f"{summary['n_candidates']} from the drug information alone (class, route and form, indication at "
+                f"approval), without the scores. "
+                f"Rank correlation of its picks with the score's ranks: {rho}. "
+                "The list you decide on below is the score's.</p>")
+        st.html(ui.second_opinion(table, drug, summary["n"]))
+        if blind.problems:
+            st.caption("Dropped from the model's answer: " + "; ".join(blind.problems))
+
+
 main, side = st.columns([1.9, 1], gap="large")
 
 with main:
+    if compared is not None:
+        blind_panel(*compared)
     if q.open:
         st.subheader(f"To decide ({len(q.open)})", anchor=False)
         if not who:

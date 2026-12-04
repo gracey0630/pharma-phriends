@@ -13,6 +13,8 @@ from analog_finder.research import review
 
 INK, MUTED, LINE, TINT, ACCENT = "#17262B", "#5B6B70", "#D3DCDF", "#EEF2F3", "#0B6E80"
 GREEN, AMBER, RED, VIOLET = "#1E7A4C", "#A35A08", "#B42318", "#5B4C9A"
+# The model's second opinion: a pale violet panel; rows tinted blue (model only), teal (score only), amber (moved)
+SO_BG, SO_LINE, SO_MODEL, SO_SCORE, SO_MOVED = "#F4F2FA", "#DDD8EE", "#DDE7F7", "#E3F0F2", "#FBF1E4"
 
 CSS = f"""
 <style>
@@ -81,6 +83,26 @@ a:focus-visible, button:focus-visible {{ outline: 2px solid var(--af-accent); ou
 .af-step-title {{ font-weight: 600; margin: 0 0 0.1rem; }}
 .af-step-body {{ color: var(--af-ink); margin: 0; line-height: 1.5; }}
 .af-step-note {{ color: var(--af-muted); font-size: 0.87rem; margin: 0.15rem 0 0; }}
+
+/* The model's second opinion (llm_rank.md): an add-on, so its own pale violet ground. */
+.st-key-second-opinion [data-testid="stExpander"] details {{ background: {SO_BG}; border-color: {SO_LINE}; }}
+.st-key-second-opinion [data-testid="stExpander"] summary {{ background: {SO_BG}; }}
+.af-so-meta {{ color: var(--af-muted); font-size: 0.87rem; margin: 0 0 0.6rem; line-height: 1.5; }}
+.af-so-row {{ display: grid; grid-template-columns: 1.4rem 9.5rem 9.5rem 1fr; gap: 0 0.6rem; align-items: baseline;
+  padding: 0.45rem 0.6rem; border-radius: 4px; margin: 0 0 0.3rem; line-height: 1.45; }}
+.af-so-sym {{ font-weight: 600; text-align: center; }}
+.af-so-name {{ font-weight: 600; }}
+.af-so-ranks {{ color: #3F5257; font-size: 0.87rem; }}
+.af-so-kind {{ display: block; color: var(--af-muted); font-size: 0.75rem; font-weight: 400; }}
+.af-so-model {{ background: {SO_MODEL}; }}
+.af-so-score {{ background: {SO_SCORE}; }}
+.af-so-moved {{ background: {SO_MOVED}; }}
+.af-so-agree {{ font-size: 0.9rem; margin: 0.5rem 0 0.4rem; line-height: 1.6; }}
+.af-so-all summary {{ cursor: pointer; color: var(--af-accent); font-size: 0.87rem; margin: 0.4rem 0; }}
+.af-so-all table.af-table td {{ vertical-align: top; }}
+.af-so-all tr.af-so-model td {{ background: {SO_MODEL}; }}
+.af-so-all tr.af-so-score td {{ background: {SO_SCORE}; }}
+.af-so-all tr.af-so-moved td {{ background: {SO_MOVED}; }}
 </style>
 """
 
@@ -174,3 +196,52 @@ def share(value, bounded=False):
     if value is None or (isinstance(value, float) and math.isnan(value)):
         return ""
     return f"{'≤ ' if bounded else ''}{value:.2f}"
+
+
+# --- the model's second opinion (llm_rank.md) ---------------------------------------------------------------------
+
+# kind -> (symbol, row class, words); each row carries its symbol and words too, so color is never the only signal
+SO_KINDS = {"moved down": ("▼", "af-so-moved", "model ranks it lower"),
+            "moved up": ("▲", "af-so-moved", "model ranks it higher"),
+            "model only": ("+", "af-so-model", "model's pick only"),
+            "score only": ("−", "af-so-score", "score's pick only"),
+            "agrees": ("", "", "")}
+
+
+def _rank(r):
+    import pandas as pd
+    return "–" if pd.isna(r) else f"#{int(r)}"
+
+
+def second_opinion(table, names, n):
+    """HTML for the comparison, in ranking order: where the model differs (one tinted row each, its reason in full), what
+    both agree on (one line), and the full side-by-side table behind a disclosure. table: llm_rank.compare's."""
+    rows = table  # by ranking: the model's picks in its order, then the score's other picks in theirs (compare)
+    differ = rows[rows.kind != "agrees"]
+    out = ['<div class="af-label">Where it differs</div>' if len(differ) else
+           '<div class="af-label">No differences: both top lists hold the same analogs, within 2 places</div>']
+    for r in differ.itertuples(index=False):
+        sym, cls, words = SO_KINDS[r.kind]
+        model = f"model {_rank(r.model_rank)}" if r.kind != "score only" else "not picked"
+        reason = esc(r.reason) if r.reason else f'<span class="af-muted">Not in the model\'s top {n}.</span>'
+        out.append(f'<div class="af-so-row {cls}"><span class="af-so-sym" aria-hidden="true">{sym}</span>'
+                   f'<span class="af-so-name">{esc(names.get(r.analog_id, r.analog_id))}'
+                   f'<span class="af-so-kind">{words}</span></span>'
+                   f'<span class="af-so-ranks">score {_rank(r.score_rank)} → {model}</span><span>{reason}</span></div>')
+    agree = rows[rows.kind == "agrees"].sort_values("score_rank")
+    if len(agree):
+        out.append('<p class="af-so-agree"><span class="af-label" style="display:inline">Agrees on&nbsp;</span> '
+                   + " · ".join(f"{esc(names.get(a, a))} <span class=\"af-muted\">{_rank(s)} / {_rank(m)}</span>"
+                                for a, s, m in zip(agree.analog_id, agree.score_rank, agree.model_rank))
+                   + ' <span class="af-muted">(score / model)</span></p>')
+    body = "".join(
+        f'<tr class="{SO_KINDS[r.kind][1]}"><td>{SO_KINDS[r.kind][0]}</td>'
+        f"<td>{esc(names.get(r.analog_id, r.analog_id))}</td><td class=\"af-num\">{_rank(r.score_rank)}</td>"
+        f'<td class="af-num">{_rank(r.model_rank)}</td><td class="af-num">{r.similarity:.2f}</td>'
+        f"<td>{esc(r.reason)}</td></tr>"
+        for r in rows.itertuples(index=False))
+    out.append(f'<details class="af-so-all"><summary>Full side-by-side table ({len(rows)} rows)</summary>'
+               '<table class="af-table"><tr><th></th><th>Analog</th><th class="af-num">Score</th>'
+               '<th class="af-num">Model</th><th class="af-num">Similarity</th><th>Model\'s reason</th></tr>'
+               f"{body}</table></details>")
+    return "".join(out)
