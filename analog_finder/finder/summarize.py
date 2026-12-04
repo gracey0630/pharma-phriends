@@ -23,7 +23,7 @@ from analog_finder.finder.embed import indication_statement
 from analog_finder.finder.score import FEATURES, doses_per_week, line_similarity
 
 MODES = ("template", "gemini", "auto")
-MAX_WORDS = 6
+MAX_TERMS = 6
 FLAG_LABELS = {"warn_label_expansion": "possible label expansion in the first 3 years",
                "warn_multi_route": "brand has more than one route",
                "low_volume": "low Medicaid volume",
@@ -41,17 +41,26 @@ BOILERPLATE = {"indicated", "indication", "indications", "treatment", "treat", "
                "adult", "adults", "use", "used", "therapy", "drug", "associated", "including", "limitations",
                "disorder", "disease", "adjunctive", "adjunct", "monotherapy", "years", "older", "aged", "age",
                "moderate", "severe", "moderately", "severely", "active", "tablets", "tablet", "capsules", "oral",
-               "subcutaneous", "injection", "mg", "dose", "daily", "once", "twice", "established", "efficacy"}
+               "subcutaneous", "injection", "mg", "dose", "daily", "once", "twice", "established", "efficacy",
+               "acute", "maintenance"}
+# Words that may sit inside an indication term but don't start one ("bipolar I disorder", "type 2 diabetes")
+INNER = {"disease", "disorder", "i", "ii", "iii"}
 SCHEMA = {
     "title": "summary_card", "type": "object", "required": ["headline", "similarities", "differences"],
     "properties": {"headline": {"type": "string"},
                    "similarities": {"type": "array", "items": {"type": "string"}},
                    "differences": {"type": "array", "items": {"type": "string"}}},
 }
-PROMPT = """You write a short card for a pharmaceutical forecaster deciding whether a past drug launch is a good
-analog for a new drug. Use ONLY the facts in the JSON below; do not add facts, drug names, companies or numbers that
-are not in it. Write: a one-sentence headline saying why this analog ranked where it did; up to 4 short
-similarities; up to 4 short differences. Plain words, no marketing language.
+PROMPT = """You write a short card for a pharmaceutical forecaster deciding whether a past drug launch (drug_name
+in the facts) is a good analog for a new drug (target_name). Use ONLY the facts in the JSON below; do not add facts,
+drug names, companies or numbers that are not in it.
+
+Do NOT state the rank, the similarity, any score or weight, or the flags: the card shows them already. Do not explain
+how a score is computed. Name both drugs. Plain words: say "drug class" rather than "ATC 4" or "ATC 3"; no jargon,
+no marketing language.
+
+Write: a one-sentence headline on the main reason this is a close or a distant match; up to 3 similarities and up
+to 3 differences, each one short sentence.
 
 FACTS:
 {facts}
@@ -75,21 +84,65 @@ def _stop_words():
 _STOP = _stop_words() | BOILERPLATE
 
 
-def indication_words(text, brand=""):
-    """Disease and patient words of an indication: 'indicated for' sentences, lower-case, no stop words, brand or
-    boilerplate. Multi-word disease names stay one phrase where a hyphen or apostrophe joins them."""
-    text = indication_statement(text).replace("’", "'").lower()
+def _word_case(token, first):
+    """How a word of an indication term is shown: abbreviations (MDD), names (Parkinson's, Lambert-Eaton) and roman
+    numerals (I) as written; a word capitalized only because it starts a sentence or bullet in lower case."""
+    t = token.replace("’", "'")
+    if t.isupper() or "'" in t or any(ch.isupper() for ch in t[1:]):
+        return t
+    return t.lower() if first or t[:1].isupper() else t
+
+
+def _initials(term):
+    return "".join(w[0] for w in re.split(r"[\s\-]+", term) if w).lower()
+
+
+def indication_terms(text, brand=""):
+    """The disease and patient terms of an indication, as phrases: 'Parkinson's disease psychosis',
+    'major depressive disorder (MDD)', 'schizophrenia'. From the 'indicated for' sentences, without the brand, stop
+    words or label boilerplate; an abbreviation in brackets joins the term it abbreviates."""
+    text = indication_statement(text)
     if brand:
-        text = re.sub(rf"\b{re.escape(brand.lower())}\b", " ", text)
-    words = re.findall(r"[a-z][a-z'\-]*[a-z]", text)
+        text = re.sub(rf"\b{re.escape(brand)}\b", " ", text, flags=re.IGNORECASE)
+    tokens = re.findall(r"[A-Za-z0-9][A-Za-z0-9'’\-]*|[.,;:()]|(?<!\w)-+(?!\w)", text)
+    terms, run = [], []
+    at_start, skip, prev = True, False, ""
+    for tok in tokens + ["."]:
+        word = _norm(tok)
+        boundary = not re.match(r"[A-Za-z0-9]", tok)
+        inner = word in INNER or word.isdigit()
+        if boundary:
+            skip = False
+        elif word == "to" and prev in ("adjunct", "adjunctive"):
+            skip = True  # "as adjunct to lithium or valproate": other drugs, not indications
+        prev = word
+        if skip:
+            run = []
+        elif not boundary and (word not in _STOP or (inner and run)) and not (inner and not run):
+            run.append(_word_case(tok, at_start).strip("'-"))
+        else:
+            while run and _norm(run[-1]) in _STOP and _norm(run[-1]) not in INNER:
+                run.pop()
+            if run and not (len(run) == 1 and len(run[0]) <= 2 and not run[0].isupper()):
+                terms.append(" ".join(run))
+            run = []
+        at_start = tok in (".", ":", "-", "--") or (boundary and tok.startswith("-"))
     out = []
-    for w in words:
-        w = w.strip("'-")
-        if w.endswith("'s"):
-            w = w[:-2]
-        if len(w) > 2 and w not in _STOP and w not in out:
-            out.append(w)
+    for t in terms:
+        if out and t.isupper() and len(t) >= 2 and _initials(out[-1]) == t.lower():
+            out[-1] = f"{out[-1]} ({t})"  # major depressive disorder (MDD)
+        elif t.lower() not in (o.lower() for o in out):
+            out.append(t)
     return out
+
+
+def _term_words(term):
+    return {_norm(w) for w in re.split(r"[\s\-()]+", term) if w} - INNER - {""}
+
+
+def _join(items):
+    items = list(items)
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1] if items else ""
 
 
 def _display(name):
@@ -123,8 +176,10 @@ def facts(score_row, cand, target, weights, evidence=None, use_evidence=False, t
         v, w = s.get(f"s_{f}"), float(weights.get(f, 0) or 0)
         if v == v and v is not None and w > 0:
             breakdown[f] = {"score": round(float(v), 3), "weight": w}
-    t_words = indication_words(target.indication_text, target.name)
-    a_words = indication_words(c.get("indication_text", ""), c.get("drug_name", ""))
+    t_terms = indication_terms(target.indication_text, target.name)
+    a_terms = indication_terms(c.get("indication_text", ""), c.get("drug_name", ""))
+    t_words = set().union(*(_term_words(t) for t in t_terms)) if t_terms else set()
+    shared = [a for a in a_terms if _term_words(a) and _term_words(a) <= t_words]  # every word also the target's
     names = {"atc4": _names(c.get("atc4_name")), "atc3": _names(c.get("atc3_name")),
              "area": _names(c.get("area_name"))}
     tnames = {k: _names(v).get(k, k) for k, v in (target_class_names or {}).items()}  # code -> name, no code
@@ -145,8 +200,9 @@ def facts(score_row, cand, target, weights, evidence=None, use_evidence=False, t
         "analog_id": c.get("analog_id"), "drug_name": c.get("drug_name", ""), "target_name": target.name,
         "rank": int(s["rank"]), "similarity": round(float(s["similarity"]), 3),
         "breakdown": breakdown, "classes": classes,
-        "shared_indication_words": [w for w in a_words if w in t_words][:MAX_WORDS],
-        "analog_only_indication_words": [w for w in a_words if w not in t_words][:MAX_WORDS],
+        "target_indication_terms": t_terms[:MAX_TERMS],
+        "shared_indication_terms": shared[:MAX_TERMS],
+        "analog_only_indication_terms": [a for a in a_terms if a not in shared][:MAX_TERMS],
         "evidence": ev, "use_evidence": bool(use_evidence),
         "flags": [label for col, label in FLAG_LABELS.items() if bool(c.get(col))],
     }
@@ -177,42 +233,49 @@ def _evidence_match(field, a, t):
 # --- template card ------------------------------------------------------------------------------------------
 
 def template_card(f):
-    cl, sim, diff = f["classes"], [], []
-    if cl["atc4"]["same"]:
-        reason = f"same ATC 4 class ({cl['atc4']['target']})"
-    elif cl["atc3"]["same"]:
-        reason = f"same ATC 3 class ({cl['atc3']['target']})"
-    elif f["shared_indication_words"]:
-        reason = "indication shares " + ", ".join(f["shared_indication_words"][:3])
+    """Plain sentences from the facts, naming both drugs. The rank and similarity aren't in the text: the CLI's first
+    line and the app's card header show them."""
+    cl, d, t = f["classes"], f["drug_name"], f["target_name"]
+    shared, only, tterms = (f["shared_indication_terms"], f["analog_only_indication_terms"],
+                            f["target_indication_terms"])
+    sim, diff = [], []
+    level = next((lv for lv in ("atc4", "atc3", "area") if cl[lv]["same"]), None)
+    what = {"atc4": "drug class", "atc3": "broader drug class", "area": "therapeutic area"}
+    if level:
+        lead = f"Same {what[level]} as {t} ({cl[level]['target']})"
+        headline = (f"{lead}, and both are indicated for {_join(shared)}." if shared
+                    else f"{lead}, but no indication in common.")
     else:
-        reason = "indication text only"
-    headline = f"#{f['rank']} {f['drug_name']}, similarity {f['similarity']:.2f}: {reason}."
+        headline = (f"Both are indicated for {_join(shared)}, though their drug classes differ." if shared
+                    else "Matched on the indication text only: no drug class or indication in common.")
 
-    for level, word in [("atc4", "ATC 4 class"), ("atc3", "ATC 3 class"), ("area", "therapeutic area")]:
-        if cl[level]["same"]:
-            sim.append(f"Same {word}: {cl[level]['target']}")
-            break  # the narrowest shared level says enough
-    if f["shared_indication_words"]:
-        sim.append("Both indicated for: " + ", ".join(f["shared_indication_words"]))
-    if "text" in f["breakdown"]:
-        sim.append(f"Indication text similarity {f['breakdown']['text']['score']:.2f}")
+    if level == "atc4":
+        sim.append(f"Both are in the {cl['atc4']['target']} class (ATC 4).")
+    elif level == "atc3":
+        sim.append(f"Both are in the broader {cl['atc3']['target']} class (ATC 3).")
+    elif level == "area":
+        sim.append(f"Both are in the {cl['area']['target']} therapeutic area.")
+    if shared:
+        sim.append(f"Both are indicated for {_join(shared)}.")
 
-    if not cl["atc4"]["same"] and cl["atc4"]["analog"]:
-        diff.append(f"Different ATC 4 class: {cl['atc4']['analog']} (target: {cl['atc4']['target'] or 'none'})")
-    elif not cl["atc4"]["analog"]:
-        diff.append("No ATC class on record for this analog")
-    if f["analog_only_indication_words"]:
-        diff.append("Its indication also mentions: " + ", ".join(f["analog_only_indication_words"]))
+    if not cl["atc4"]["analog"]:
+        diff.append(f"No drug class (ATC) on record for {d}.")
+    elif not cl["atc4"]["same"]:
+        diff.append(f"{d} is in {cl['atc4']['analog']}; {t} is in {cl['atc4']['target'] or 'no class on record'} "
+                    "(ATC 4).")
+    if only:
+        diff.append(f"{d} is also indicated for {_join(only)}." if shared else
+                    f"{d} is indicated for {_join(only)}" + (f"; {t} for {_join(tterms)}." if tterms else "."))
 
     for field, e in f["evidence"].items():
         m = _evidence_match(field, e["analog"], e["target"]) if e["target"] else None
-        text = f"{e['label'].capitalize()}: {e['analog']}" + (f" (target: {e['target']})" if e["target"] else "")
+        text = f"{e['label'].capitalize()}: {d} {e['analog']}" + (f", {t} {e['target']}" if e["target"] else "")
         if not f["use_evidence"]:
-            diff.append(f"{text}; not used in matching yet")
+            diff.append(f"{text} (not used in matching yet).")
         elif m is True:
-            sim.append(text)
+            sim.append(f"Same {e['label']}: {e['analog']}.")
         elif m is False:
-            diff.append(text)
+            diff.append(f"{text}.")
     return {"headline": headline, "similarities": sim, "differences": diff}
 
 
@@ -372,13 +435,18 @@ def fact_check(body, f, names=None):
             if not number_ok(num, pct, numbers):
                 problems.append(f"number {num}{pct} not in the facts")
         for i, m in enumerate(_WORD.finditer(sentence)):
-            token, w = m.group(), _norm(m.group())
-            if w in words:
+            token = m.group()
+            if _norm(token) in words:
                 continue
-            if w in names.get("drugs", ()) or (token[0].isupper() and w in names.get("companies", ())):
-                problems.append(f"name {token} not in the facts")
-            elif token[0].isupper() and i > 0 and w not in CAPS_OK and w not in _STOP:
-                problems.append(f"name {token} not in the facts")
+            # a hyphenated word is checked part by part: "Firdapse-only" passes, "Abilify-like" fails
+            for j, part in enumerate(p for p in re.split(r"-+", token) if p):
+                w = _norm(part)
+                if w in words:
+                    continue
+                if w in names.get("drugs", ()) or (part[0].isupper() and w in names.get("companies", ())):
+                    problems.append(f"name {part} not in the facts")
+                elif part[0].isupper() and (i > 0 or j > 0) and w not in CAPS_OK and w not in _STOP:
+                    problems.append(f"name {part} not in the facts")
     return list(dict.fromkeys(problems))
 
 
@@ -442,7 +510,7 @@ class Summarizer:
 
 def render(card, width=100):
     """Plain text for the CLI."""
-    lines = [card["headline"]]
+    lines = [f"#{card['rank']} {card['drug_name']}, similarity {card['similarity']:.2f}: {card['headline']}"]
     if card["similarities"]:
         lines.append("   alike:     " + "; ".join(card["similarities"]))
     if card["differences"]:

@@ -27,31 +27,46 @@ def make(ranked, target, analog_id, summarizer=None, evidence=None, use_evidence
     return (summarizer or summarize.Summarizer()).card(row, cand, target, WEIGHTS, evidence, use_evidence, names)
 
 
-def test_indication_words_drop_brand_and_boilerplate():
-    words = summarize.indication_words(
-        "NUPLAZID is indicated for the treatment of hallucinations and delusions associated with Parkinson’s "
-        "disease psychosis. The efficacy was established in a 6-week trial.", "Nuplazid")
-    assert words == ["hallucinations", "delusions", "parkinson", "psychosis"]
+@pytest.mark.parametrize("brand, text, terms", [
+    ("Nuplazid", "NUPLAZID is indicated for the treatment of hallucinations and delusions associated with Parkinson’s "
+     "disease psychosis. The efficacy was established in a 6-week trial.",
+     ["hallucinations", "delusions", "Parkinson's disease psychosis"]),             # one term, not 3 words
+    ("Rexulti", "REXULTI is indicated for: - Adjunctive treatment of major depressive disorder (MDD). - Treatment of "
+     "schizophrenia.", ["major depressive disorder (MDD)", "schizophrenia"]),       # abbreviation joins its term
+    ("Vraylar", "VRAYLAR is indicated for the: - Treatment of schizophrenia. - Acute treatment of manic or mixed "
+     "episodes associated with bipolar I disorder.", ["schizophrenia", "manic", "mixed episodes", "bipolar I disorder"]),
+    ("Firdapse", "FIRDAPSE is indicated for the treatment of Lambert-Eaton myasthenic syndrome (LEMS) in adults.",
+     ["Lambert-Eaton myasthenic syndrome (LEMS)"]),
+    ("Lybalvi", "LYBALVI is indicated for treatment of: - schizophrenia in adults - bipolar I disorder in adults -- "
+     "Acute treatment of manic or mixed episodes as monotherapy and as adjunct to lithium or valproate -- Maintenance "
+     "monotherapy treatment", ["schizophrenia", "bipolar I disorder", "manic", "mixed episodes"]),  # not lithium
+    ("Oseven", "OSEVEN is indicated to improve glycemic control in adults with type 2 diabetes mellitus.",
+     ["improve glycemic control", "type 2 diabetes mellitus"]),
+])
+def test_indication_terms_are_phrases(brand, text, terms):
+    assert summarize.indication_terms(text, brand) == terms
 
 
 def test_template_card_same_class(ranked, schizo_target):
     card = make(ranked, schizo_target, "o01_oral")
     assert card["generated_by"] == "template"
-    assert card["headline"].startswith(f"#{card['rank']} Oone, similarity ")
-    assert "same ATC 4 class (Other antipsychotics)" in card["headline"]
-    assert "Same ATC 4 class: Other antipsychotics" in card["similarities"]
-    assert "Both indicated for: schizophrenia" in card["similarities"]
-    assert not any(d.startswith("Different ATC 4") for d in card["differences"])
+    assert card["headline"] == "Same drug class as Tgt (Other antipsychotics), and both are indicated for schizophrenia."
+    assert card["similarities"] == ["Both are in the Other antipsychotics class (ATC 4).",
+                                    "Both are indicated for schizophrenia."]
+    assert not any("ATC 4" in d for d in card["differences"])
 
 
 def test_template_card_different_class_and_words(ranked, schizo_target):
     card = make(ranked, schizo_target, "o05_oral")  # antidepressant: same area, other class, other disease
-    assert "Different ATC 4 class: Other antidepressants (target: Other antipsychotics)" in card["differences"]
-    assert any("major" in d and "depressive" in d for d in card["differences"])
-    assert "Same therapeutic area: Nervous system" in card["similarities"]
+    assert card["headline"] == "Same therapeutic area as Tgt (Nervous system), but no indication in common."
+    assert "Ofive is in Other antidepressants; Tgt is in Other antipsychotics (ATC 4)." in card["differences"]
+    assert "Ofive is indicated for major depressive disorder; Tgt for schizophrenia." in card["differences"]
+    assert card["similarities"] == ["Both are in the Nervous system therapeutic area."]
+    also = make(ranked, schizo_target, "o02_oral")  # schizophrenia and bipolar I disorder
+    assert "Otwo is also indicated for bipolar I disorder." in also["differences"]
     no_class = make(ranked, schizo_target, "o11_oral")
-    assert "No ATC class on record for this analog" in no_class["differences"]
-    assert no_class["headline"].endswith("indication text only.")
+    assert "No drug class (ATC) on record for Oeleven." in no_class["differences"]
+    assert no_class["headline"] == "Matched on the indication text only: no drug class or indication in common."
 
 
 def test_breakdown_adds_up_to_the_similarity(ranked, schizo_target):
@@ -79,17 +94,17 @@ def test_evidence_and_sources(ranked, schizo_target):
                        "n_competitors_at_launch_url": [""]},
                       index=pd.Index(["o03_oral"], name="analog_id"))
     off = make(ranked, schizo_target, "o03_oral", evidence=ev)
-    assert "Dosing: once daily (target: once daily); not used in matching yet" in off["differences"]
+    assert "Dosing: Othree once daily, Tgt once daily (not used in matching yet)." in off["differences"]
     assert [s["field"] for s in off["sources"]] == ["line_of_therapy", "dosing_frequency"]  # no quote/url: left out
     on = make(ranked, schizo_target, "o03_oral", evidence=ev, use_evidence=True)
-    assert "Dosing: once daily (target: once daily)" in on["similarities"]
-    assert "# competitors at launch: 2 (target: 6)" in on["differences"]
+    assert "Same dosing: once daily." in on["similarities"]
+    assert "# competitors at launch: Othree 2, Tgt 6." in on["differences"]
 
 
 def test_render_is_plain_text(ranked, schizo_target):
     text = summarize.render(make(ranked, schizo_target, "o02_oral"))
     lines = text.splitlines()
-    assert lines[0].startswith("#") and lines[1].startswith("   alike:")
+    assert lines[0].startswith("#2 Otwo, similarity ") and lines[1].startswith("   alike:")
     assert any(l.startswith("   scored on:") and "indication text" in l for l in lines)
     assert any(l.startswith("   flags:") for l in lines)
 
@@ -128,7 +143,7 @@ def test_model_text_with_unknown_facts_falls_back(ranked, schizo_target, body, p
     s = summarize.Summarizer("gemini", llm=llm.FakeLLM({"summary_card": body}))
     card = make(ranked, schizo_target, "o01_oral", s)
     assert card["generated_by"].startswith("template (model output failed the fact check")
-    assert problem in card["generated_by"] and "same ATC 4 class" in card["headline"]
+    assert problem in card["generated_by"] and card["headline"].startswith("Same drug class as Tgt")
 
 
 def test_model_error_falls_back(ranked, schizo_target):
@@ -167,6 +182,7 @@ def check(ranked, target, *texts):
     "Text similarity 1.00; the ATC 4 class carries weight 0.25 (25%).",
     "Both are in the Nervous system area. Its uptake is in Medicaid data.",
     "Oone works as a catalyst for comparison.",                         # a company word, but not capitalized
+    "The Oone-only indication words are bipolar and disorder.",        # a fact name inside a hyphenated word
 ])
 def test_honest_wording_passes(ranked, schizo_target, text):
     assert check(ranked, schizo_target, text) == []
@@ -183,6 +199,7 @@ def test_honest_wording_passes(ranked, schizo_target, text):
     ("Oone reached 0.5 of peak.", "number 0.5"),                        # no fact rounds to 0.5 (1, 0.25, 0.1)
     ("Oone peaked at 42% in year 2.", "number 42%"),
     ("Oone is in ATC 7.", "number 7"),                                  # ATC levels are 1-5
+    ("Oone is an Abilify-like drug.", "name Abilify"),                  # a name inside a hyphenated word
 ])
 def test_invented_names_and_numbers_fail(ranked, schizo_target, text, problem):
     problems = check(ranked, schizo_target, text)
