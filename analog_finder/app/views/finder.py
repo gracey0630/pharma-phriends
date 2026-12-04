@@ -32,7 +32,7 @@ ui.header("Find analogs",
           "confirmed.")
 with st.container(horizontal=True, gap="small"):
     if state.mode() == "demo":
-        st.badge("Demo data", icon=":material/science:", color="violet",
+        st.badge("Demo data", icon=":material/science:", color="orange",
                  help="Decisions go to a sandbox copy; the team's files aren't changed.")
     label, why = state.card_source(fd)
     st.badge(label, icon=":material/description:", color="gray", help=why)
@@ -146,26 +146,18 @@ def candidate(analog_id):
 
 
 def blind_panel(table, summary):
-    """The model's blind top n next to the score's ranks, with how far they agree (computed by code)."""
+    """The model's second opinion, as an add-on: collapsed, on its own pale violet ground, differences first."""
     rho = "n/a" if summary["spearman"] is None else f"{summary['spearman']:+.2f}"
-    with st.expander(f"Model's blind ranking: {summary['overlap_top_k']} of the top {summary['top_k']} agree",
-                     icon=":material/smart_toy:", expanded=True):
-        st.caption(f"{blind.model} saw each candidate's drug information (class, route and form, indication at "
-                   "approval) and not the scores, and picked its top "
-                   f"{summary['n']} of {summary['n_candidates']}. It's a second opinion: the list you decide on "
-                   "below is the score's.")
-        a, b, c = st.columns(3)
-        a.metric(f"In both top {summary['top_k']}", f"{summary['overlap_top_k']} of {summary['top_k']}")
-        b.metric(f"In both top {summary['n']}", f"{summary['overlap_top_n']} of {summary['n']}")
-        c.metric("Rank correlation", rho, help="Spearman, over the model's picks: its rank vs. the score's rank. "
-                 "+1 = same order, 0 = unrelated.")
-        view = table.assign(drug=table.analog_id.map(drug))[
-            ["model_rank", "score_rank", "drug", "similarity", "where", "reason"]]
-        st.dataframe(view, hide_index=True, width="stretch", column_config={
-            "model_rank": st.column_config.NumberColumn("Model", format="#%d"),
-            "score_rank": st.column_config.NumberColumn("Score", format="#%d"),
-            "drug": "Analog", "similarity": st.column_config.NumberColumn("Similarity", format="%.2f"),
-            "where": "In top lists", "reason": st.column_config.TextColumn("Model's reason", width="large")})
+    n_diff = summary["n_differences"]
+    with st.container(key="second-opinion"), st.expander(
+            f"Second opinion: agrees on {summary['overlap_top_k']} of the top {summary['top_k']} · "
+            f"{n_diff} difference{'s' if n_diff != 1 else ''}", icon=":material/smart_toy:"):
+        st.html(f'<p class="af-so-meta">{ui.esc(blind.model)} picked its top {summary["n"]} of '
+                f"{summary['n_candidates']} from the drug information alone (class, route and form, indication at "
+                f"approval), without the scores. Agrees on {summary['overlap_top_k']} of the top {summary['top_k']} "
+                f"and {summary['overlap_top_n']} of the top {summary['n']}; rank correlation {rho}. "
+                "The list you decide on below is the score's.</p>")
+        st.html(ui.second_opinion(table, drug, summary["n"]))
         if blind.problems:
             st.caption("Dropped from the model's answer: " + "; ".join(blind.problems))
 

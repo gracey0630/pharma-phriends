@@ -163,14 +163,27 @@ def rank(target, cands, llm=None, top_n=10, evidence=None, use_evidence=False, c
 
 # --- the comparison (code, not the model) -----------------------------------------------------------------------
 
+MOVE = 3  # in both top lists but this many places apart or more: a difference worth looking at
+KINDS = ("moved down", "moved up", "model only", "score only", "agrees")  # the display order of the differences
+
+
+def kind(where, model_rank, score_rank):
+    """How the two rankings differ on one analog: model only / score only (in one top-n list), moved up / moved
+    down (in both, the model ranks it >= MOVE places higher / lower than the score), else agrees."""
+    if where != "both":
+        return where
+    d = int(score_rank) - int(model_rank)
+    return "moved up" if d >= MOVE else "moved down" if d <= -MOVE else "agrees"
+
+
 def compare(scores, ranking, top_k=5):
     """The two rankings side by side.
 
     Returns (table, summary). table: one row per analog the model picked or the score put in its top n, with
-    analog_id, score_rank, similarity, model_rank (blank = not in the model's top n), reason, and `where`
-    (both / model only / score only). summary: n (the model's top n), top_k, overlap_top_k and overlap_top_n
-    (analogs in both top lists), spearman (the model's picks: model rank vs score rank; blank under 3 picks) and
-    median_score_rank of the model's picks."""
+    analog_id, score_rank, similarity, model_rank (blank = not in the model's top n), reason, `where`
+    (both / model only / score only) and `kind` (see kind()). summary: n (the model's top n), top_k, overlap_top_k
+    and overlap_top_n (analogs in both top lists), spearman (the model's picks: model rank vs score rank; blank
+    under 3 picks), median_score_rank of the model's picks, and n_differences (rows that don't agree)."""
     s = scores.set_index("analog_id")
     n = ranking.top_n
     model = pd.DataFrame(ranking.picks, columns=["analog_id", "model_rank", "reason"])
@@ -184,6 +197,7 @@ def compare(scores, ranking, top_k=5):
     table["reason"] = table.reason.fillna("")
     in_model, in_score = table.model_rank.notna(), table.analog_id.isin(score_top)
     table["where"] = [("both" if m and t else "model only" if m else "score only") for m, t in zip(in_model, in_score)]
+    table["kind"] = [kind(w, m, s) for w, m, s in zip(table["where"], table.model_rank, table.score_rank)]
     table = table.sort_values(["model_rank", "score_rank"], na_position="last").reset_index(drop=True)
 
     picks = table[table.model_rank.notna()]
@@ -195,5 +209,6 @@ def compare(scores, ranking, top_k=5):
                "overlap_top_n": int((table["where"] == "both").sum()),
                "spearman": None if spearman != spearman else round(float(spearman), 2),
                "median_score_rank": float(picks.score_rank.median()) if len(picks) else None,
+               "n_differences": int((table.kind != "agrees").sum()),
                "model": ranking.model, "n_candidates": ranking.n_candidates}
     return table, summary

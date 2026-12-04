@@ -99,3 +99,16 @@ def test_identical_rankings_agree_fully(ranked, schizo_target):
                                                       for a in scores.nsmallest(5, "rank").analog_id]}})
     _, s = llm_rank.compare(scores, llm_rank.rank(schizo_target, cands, same, top_n=5), top_k=5)
     assert (s["overlap_top_k"], s["overlap_top_n"], s["spearman"], s["median_score_rank"]) == (5, 5, 1.0, 3)
+
+
+@pytest.mark.parametrize("where, model, score, want", [
+    ("both", 1, 1, "agrees"), ("both", 1, 3, "agrees"), ("both", 1, 4, "moved up"), ("both", 6, 3, "moved down"),
+    ("model only", 7, 12, "model only"), ("score only", None, 8, "score only")])
+def test_a_difference_is_one_top_list_only_or_3_places_apart(where, model, score, want):
+    assert llm_rank.kind(where, model, score) == want
+
+
+def test_compare_counts_the_differences(ranked, schizo_target):
+    cands, scores = ranked
+    table, s = llm_rank.compare(scores, llm_rank.rank(schizo_target, cands, fake(), top_n=5), top_k=3)
+    assert s["n_differences"] == (table.kind != "agrees").sum() and set(table.kind) <= set(llm_rank.KINDS)

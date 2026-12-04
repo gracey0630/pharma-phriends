@@ -180,6 +180,9 @@ def test_finder_blind_ranking_toggle(run_app, team_evidence, monkeypatch):
     at = run_app("views/finder.py", team_evidence, rank_llm_fixtures={"blind_ranking": answer}, llm_rank_on=True)
     assert not at.exception and not at.warning
     assert shown(at) == top5                                                     # the score's order decides
-    assert at.expander[0].label == "Model's blind ranking: 5 of the top 5 agree"
-    assert [m.value for m in at.metric][:2] == ["5 of 5", "5 of 10"]
-    assert f"model #5" in " ".join(h.proto.body for h in at.get("html"))         # badge on the top card
+    assert at.expander[0].label == "Second opinion: agrees on 5 of the top 5 · 7 differences"
+    # #1 and #5 swap (4 places: moved), #2 and #4 are 2 apart (agree), the score's #6-#10 aren't the model's
+    html = " ".join(h.proto.body for h in at.get("html"))
+    assert "model #5" in html                                                     # on the top card
+    assert html.count('class="af-so-row af-so-moved"') == 2 and html.count('class="af-so-row af-so-score"') == 5
+    assert "Agrees on" in html
