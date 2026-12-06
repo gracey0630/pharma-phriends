@@ -42,7 +42,24 @@ BOILERPLATE = {"indicated", "indication", "indications", "treatment", "treat", "
                "disorder", "disease", "adjunctive", "adjunct", "monotherapy", "years", "older", "aged", "age",
                "moderate", "severe", "moderately", "severely", "active", "tablets", "tablet", "capsules", "oral",
                "subcutaneous", "injection", "mg", "dose", "daily", "once", "twice", "established", "efficacy",
-               "acute", "maintenance"}
+               "acute", "maintenance",
+               # who the patients are (age, sex, weight), not which disease
+               "pediatric", "children", "adolescents", "infants", "women", "men", "postmenopausal", "premenopausal",
+               "months", "kg", "weighing",
+               # what the drug does to the disease ("to reduce the risk of stroke"), and label section words
+               # ("Important Limitations of Use")
+               "reduce", "reduces", "reducing", "reduction", "risk", "prevent", "prevention", "prophylaxis",
+               "important"}
+# Sentences that are FDA's approval boilerplate, not the indication ("This indication is approved under accelerated
+# approval based on overall response rate ... Continued approval may be contingent upon ... confirmatory trials.")
+NOT_INDICATION = re.compile(r"accelerated approval|continued approval|confirmatory trial|clinical benefit|"
+                            r"approval is based|approved under|limitations? of use|is not indicated|not recommended|"
+                            r"has not been (?:established|studied)", re.IGNORECASE)
+PATIENTS = {"patients", "patient", "adults", "adult", "children", "adolescents", "infants", "women", "men", "pediatric"}
+# Words that start a qualifier, not a disease: the run is skipped up to the next comma or full stop, or up to
+# "for (the) treatment" ("in combination with ribavirin for the treatment of chronic HCV")
+QUALIFIER = {"who", "whose", "candidates", "combination", "detected", "received", "receiving", "prior",
+             "previously", "following", "after", "intolerant", "inadequate", "failed", "unable", "despite"}
 # Words that may sit inside an indication term but don't start one ("bipolar I disorder", "type 2 diabetes")
 INNER = {"disease", "disorder", "i", "ii", "iii"}
 SCHEMA = {
@@ -97,32 +114,55 @@ def _initials(term):
     return "".join(w[0] for w in re.split(r"[\s\-]+", term) if w).lower()
 
 
+def _strip_stops(run):
+    while run and _norm(run[-1]) in _STOP and _norm(run[-1]) not in INNER:
+        run = run[:-1]
+    return run
+
+
 def indication_terms(text, brand=""):
     """The disease and patient terms of an indication, as phrases: 'Parkinson's disease psychosis',
     'major depressive disorder (MDD)', 'schizophrenia'. From the 'indicated for' sentences, without the brand, stop
     words or label boilerplate; an abbreviation in brackets joins the term it abbreviates."""
+    text = re.sub(r"_x000d_", " ", str(text or ""), flags=re.IGNORECASE)  # Excel line-break code in some texts
     text = indication_statement(text)
+    kept = []
+    for sentence in re.split(r"(?<=\.)\s+(?=[A-Z])", text):
+        m = NOT_INDICATION.search(sentence)
+        if m:  # keep what comes before the boilerplate if it still says what the drug is indicated for
+            sentence = sentence[:m.start()] if re.search(r"indicat", sentence[:m.start()], re.IGNORECASE) else ""
+        kept.append(sentence)
+    text = " ".join(kept)
     if brand:
         text = re.sub(rf"\b{re.escape(brand)}\b", " ", text, flags=re.IGNORECASE)
     tokens = re.findall(r"[A-Za-z0-9][A-Za-z0-9'’\-]*|[.,;:()]|(?<!\w)-+(?!\w)", text)
+    tokens += ["."]
     terms, run = [], []
     at_start, skip, prev = True, False, ""
-    for tok in tokens + ["."]:
+    for i, tok in enumerate(tokens):
         word = _norm(tok)
         boundary = not re.match(r"[A-Za-z0-9]", tok)
         inner = word in INNER or word.isdigit()
         if boundary:
             skip = False
-        elif word == "to" and prev in ("adjunct", "adjunctive"):
-            skip = True  # "as adjunct to lithium or valproate": other drugs, not indications
+        elif skip and word == "for" and _norm(tokens[i + 1]) in ("the", "treatment"):
+            skip = False  # "... in combination with letrozole for the treatment of breast cancer"
+        elif skip and word == "with" and (prev in PATIENTS or prev == "kg"):
+            skip = False  # "as an adjunct to diet and exercise ... in adults with type 2 diabetes mellitus"
+        elif (word == "to" and prev in ("adjunct", "adjunctive")) or word in QUALIFIER:
+            # "adjunct to lithium", "who have received ...", "candidates for systemic therapy", "as detected by ...":
+            # end the term before it ("plaque psoriasis who are ..."), then skip the qualifier
+            run = _strip_stops(run)
+            if run and not skip:
+                terms.append(" ".join(run))
+            run, skip = [], True
         prev = word
         if skip:
             run = []
         elif not boundary and (word not in _STOP or (inner and run)) and not (inner and not run):
             run.append(_word_case(tok, at_start).strip("'-"))
         else:
-            while run and _norm(run[-1]) in _STOP and _norm(run[-1]) not in INNER:
-                run.pop()
+            run = _strip_stops(run)
             if run and not (len(run) == 1 and len(run[0]) <= 2 and not run[0].isupper()):
                 terms.append(" ".join(run))
             run = []

@@ -42,6 +42,24 @@ def make(ranked, target, analog_id, summarizer=None, evidence=None, use_evidence
      "monotherapy treatment", ["schizophrenia", "bipolar I disorder", "manic", "mixed episodes"]),  # not lithium
     ("Oseven", "OSEVEN is indicated to improve glycemic control in adults with type 2 diabetes mellitus.",
      ["improve glycemic control", "type 2 diabetes mellitus"]),
+    # the rules below generalize past Torevia's analogs (all 426 analogs checked by script, PR #27 review)
+    ("Taltz", "TALTZ is indicated for the treatment of adults with moderate-to-severe plaque psoriasis who are "
+     "candidates for systemic therapy or phototherapy.", ["moderate-to-severe plaque psoriasis"]),  # qualifier
+    ("Xtandi", "XTANDI is indicated for the treatment of patients with metastatic castration-resistant prostate cancer "
+     "who have previously received docetaxel.", ["metastatic castration-resistant prostate cancer"]),
+    ("Ninlaro", "NINLARO is indicated in combination with lenalidomide and dexamethasone for the treatment of patients "
+     "with multiple myeloma who have received at least one prior therapy.", ["multiple myeloma"]),  # not other drugs
+    ("Ozempic", "OZEMPIC is indicated as an adjunct to diet and exercise to improve glycemic control in adults with "
+     "type 2 diabetes mellitus. Limitations of Use: OZEMPIC is not recommended as a first-line therapy for patients "
+     "with type 1 diabetes mellitus.", ["type 2 diabetes mellitus"]),  # not the limitation's type 1
+    ("Onco", "ONCO is indicated for the treatment of adult patients with relapsed multiple myeloma. This indication is "
+     "approved under accelerated approval based on overall response rate. Continued approval for this indication may "
+     "be contingent upon verification and description of clinical benefit in a confirmatory trial.",
+     ["relapsed multiple myeloma"]),  # FDA boilerplate sentences dropped
+    ("Ebglyss", "EBGLYSS is indicated for the treatment of pediatric patients who weigh at least 40 kg with "
+     "moderate-to-severe atopic dermatitis.", ["moderate-to-severe atopic dermatitis"]),
+    ("Crlf", "CRLF is indicated for the treatment of migraine._x000D_ CRLF is not indicated for cluster headache.",
+     ["migraine"]),  # Excel line-break code in the text
 ])
 def test_indication_terms_are_phrases(brand, text, terms):
     assert summarize.indication_terms(text, brand) == terms
