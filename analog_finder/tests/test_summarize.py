@@ -135,7 +135,7 @@ def test_model_error_falls_back(ranked, schizo_target):
     class Broken:
         name = "gemini"
 
-        def generate_json(self, prompt, schema):
+        def generate_json(self, prompt, schema, thinking="low"):
             raise llm.LLMError("not JSON")
 
     card = make(ranked, schizo_target, "o01_oral", summarize.Summarizer("gemini", llm=Broken()))

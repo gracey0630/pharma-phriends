@@ -426,7 +426,7 @@ class Summarizer:
         if path is not None and path.exists():
             return json.loads(path.read_text())
         try:
-            body = self.llm.generate_json(PROMPT.format(facts=_fact_text(f)), SCHEMA)
+            body = self.llm.generate_json(PROMPT.format(facts=_fact_text(f)), SCHEMA, thinking="low")
         except Exception as e:  # any model failure falls back to the facts-only card
             return _card(f, template_card(f), f"template (model call failed: {type(e).__name__})")
         problems = fact_check(body, f, self.names)
