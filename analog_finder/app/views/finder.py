@@ -77,8 +77,8 @@ def act(fn, message):
 
 
 def headline(c):
-    """The card's headline without the rank, name and similarity the card already shows above it."""
-    text = c["headline"].removeprefix(f"#{c['rank']} {c['drug_name']}, similarity {c['similarity']:.2f}: ")
+    """The card's headline (the rank, name and similarity are shown above it, not in it)."""
+    text = c["headline"]
     return text[:1].upper() + text[1:]
 
 
