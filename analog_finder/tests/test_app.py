@@ -180,7 +180,7 @@ def test_finder_blind_ranking_toggle(run_app, team_evidence, monkeypatch):
     at = run_app("views/finder.py", team_evidence, rank_llm_fixtures={"blind_ranking": answer}, llm_rank_on=True)
     assert not at.exception and not at.warning
     assert shown(at) == top5                                                     # the score's order decides
-    assert at.expander[0].label == "Second opinion: agrees on 5 of the top 5 and 5 of the top 10"
+    assert at.expander[0].label == "Second opinion (preview): agrees on 5 of the top 5 and 5 of the top 10"
     # #1 and #5 swap (4 places: moved), #2 and #4 are 2 apart (agree), the score's #6-#10 aren't the model's
     html = " ".join(h.proto.body for h in at.get("html"))
     assert "model #5" in html                                                     # on the top card

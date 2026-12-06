@@ -44,7 +44,7 @@ st.toggle("Show second opinion", key="llm_rank_on", disabled=not can_rank, on_ch
           **({} if "llm_rank_on" in st.session_state else {"value": state.rank_on(fd)}),
           help=why_not or "The model ranks the candidates from their drug information alone, "
                           "without the scores, and its picks are shown next to the score's. The score's ranking is "
-                          "the one you decide on.")
+                          "the one you decide on. An early feature: we're still measuring how often it helps.")
 blind, compared = None, None
 if can_rank and st.session_state.get("llm_rank_on"):
     with st.spinner("Asking the model for its ranking..."):
@@ -149,7 +149,7 @@ def blind_panel(table, summary):
     """The model's second opinion, as an add-on: collapsed, on its own pale violet ground, in ranking order."""
     rho = "n/a" if summary["spearman"] is None else f"{summary['spearman']:+.2f}"
     with st.container(key="second-opinion"), st.expander(
-            f"Second opinion: agrees on {summary['overlap_top_k']} of the top {summary['top_k']} and "
+            f"Second opinion (preview): agrees on {summary['overlap_top_k']} of the top {summary['top_k']} and "
             f"{summary['overlap_top_n']} of the top {summary['n']}", icon=":material/smart_toy:"):
         st.html(f'<p class="af-so-meta">{ui.esc(blind.model)} picked its top {summary["n"]} of '
                 f"{summary['n_candidates']} from the drug information alone (class, route and form, indication at "
