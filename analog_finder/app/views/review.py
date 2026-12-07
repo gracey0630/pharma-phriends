@@ -41,6 +41,12 @@ def brand_names():
     return pool.set_index("analog_id").brand_name.astype(str).to_dict()
 
 
+def reset_quote(n):
+    """Back to the agent's quote for row n: its box gets a new key, so it starts again from the file's quote."""
+    resets = st.session_state.setdefault("quote_resets", {})
+    resets[n] = resets.get(n, 0) + 1
+
+
 def host(url):
     return urlparse(str(url)).netloc.removeprefix("www.") if url else ""
 
@@ -142,9 +148,19 @@ with right, st.container(border=True):
         ui.badge(ui.QUOTE_CHECK, r["quote_check"])
         if r["source_type"]:
             st.badge(r["source_type"], color="gray", icon=":material/description:")
+    # Where the value came from and who read it, above the quote: opening the source is the reviewer's main step
+    url = review.link(r["source_url"])
     source = " · ".join(x for x in [r["source_type"] or "Source", host(r["source_url"])] if x)
-    by = f"Read by {r['extracted_by']}" + (f" on {r['extracted_at']}" if r["extracted_at"] else "")
-    ui.excerpt(r["quote"], source, r["source_url"] or None, by)
+    with st.container(horizontal=True, gap="small", vertical_alignment="center", key=f"source-{n}"):
+        if url:
+            st.link_button("Open source", url, icon=":material/open_in_new:", width="content",
+                           type="primary" if r["field"] in review.SOURCE_CHECK_FIELDS else "secondary",
+                           help=r["source_url"])
+        else:
+            st.badge("No usable source link", icon=":material/link_off:", color="red",
+                     help=f"Not an http(s) link: {r['source_url']}" if r["source_url"] else "The row has no link.")
+        ui.provenance(host(r["source_url"]) or source, r["extracted_by"], r["extracted_at"])
+    ui.excerpt(r["quote"], source, r["source_url"] or None)
     if r["notes"]:
         ui.points("Notes", [x.strip() for x in str(r["notes"]).split(";") if x.strip()])
 
@@ -173,10 +189,17 @@ with right, st.container(border=True):
                                          "prior therapy · any: no prior-therapy requirement")
         else:
             value = st.text_input("Value", r["value"], key=f"value-{n}")
-        with st.expander("Edit the quote", icon=":material/edit:"):
-            quote = st.text_area("Quote", r["quote"], key=f"quote-{n}", label_visibility="collapsed",
+        resets = st.session_state.setdefault("quote_resets", {})
+        with st.expander("Edit the quote", icon=":material/edit:", expanded=bool(resets.get(n))):
+            # The key gains a counter on each reset, so the box comes back with the agent's quote (a widget's value
+            # can't be set back from inside its own form)
+            quote = st.text_area("Quote", r["quote"], key=f"quote-{n}-{resets.get(n, 0)}",
+                                 label_visibility="collapsed",
                                  help="Only if the value rests on different words; an edited quote is checked "
                                       "again by `python -m pipeline.labels --check`.")
+            st.form_submit_button("Reset to the original quote", icon=":material/undo:", key=f"reset-quote-{n}",
+                                  on_click=reset_quote, args=(n,),
+                                  help="Discards your edits to the quote; nothing is saved until you approve.")
         checked = st.checkbox(review.CHECK_LABEL, key=f"checked-{n}") if need else False
         note = st.text_input("Note", key=f"note-{n}", placeholder="Optional; saved in notes")
         act = st.columns([1, 1.6, 0.9], vertical_alignment="bottom")

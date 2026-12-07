@@ -7,12 +7,21 @@ Design system: analog_finder/docs/components/app.md
 import html
 import math
 
+import pandas
+
 import streamlit as st
 
 from analog_finder.research import review
 
 INK, MUTED, LINE, TINT, ACCENT = "#17262B", "#5B6B70", "#D3DCDF", "#EEF2F3", "#0B6E80"
 GREEN, AMBER, RED, VIOLET = "#1E7A4C", "#A35A08", "#B42318", "#5B4C9A"
+# One colour per confirmed analog on the curve chart, in confirmation order (so a colour stays with its analog when
+# weights change). Checked like the dataviz palette rules: each neighbouring pair is >= 15 OKLab dE apart for normal
+# vision and >= 8 under protan / deutan / tritan simulation, and each is >= 6 from the teal ACCENT (the weighted curve,
+# which is also thicker). No green or aqua (too close to the teal under CVD). Analogs past the 5th are drawn in
+# ANALOG_EXTRA, never a cycled hue; the legend, end labels and hover still name them.
+ANALOG_COLORS = ["#257DE0", "#F47230", "#6A4CE2", "#F2A600", "#EC4647"]
+ANALOG_EXTRA = "#93A6AC"
 # The model's second opinion: a pale violet panel; rows tinted blue (model only), teal (score only), amber (moved)
 SO_BG, SO_LINE, SO_MODEL, SO_SCORE, SO_MOVED = "#F4F2FA", "#DDD8EE", "#DDE7F7", "#E3F0F2", "#FBF1E4"
 
@@ -39,8 +48,15 @@ a:focus-visible, button:focus-visible {{ outline: 2px solid var(--af-accent); ou
 .af-excerpt-src {{ display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 1rem;
   padding: 0.4rem 0.8rem; background: #F5F7F8; border-bottom: 1px solid var(--af-line);
   font-size: 0.8rem; color: var(--af-muted); }}
-.af-excerpt-src a {{ color: var(--af-accent); text-decoration: none; }}
-.af-excerpt-src a:hover {{ text-decoration: underline; text-underline-offset: 2px; }}
+.af-excerpt-src a {{ color: var(--af-accent); font-weight: 500; text-decoration: underline;
+  text-decoration-color: rgba(11, 110, 128, .35); text-underline-offset: 2px; }}
+.af-excerpt-src a::after {{ content: " ↗"; }}
+.af-excerpt-src a:hover {{ text-decoration-color: currentColor; }}
+
+/* Who read a value and from where, next to the "Open source" button on the review page. */
+.af-prov {{ font-size: 0.85rem; line-height: 1.35; color: var(--af-ink); }}
+.af-prov-by {{ color: var(--af-muted); }}
+.af-prov-by b {{ font-weight: 600; color: var(--af-ink); }}
 .af-excerpt blockquote {{ margin: 0; padding: 0.75rem 0.9rem 0.85rem; border: 0;
   font-family: "IBM Plex Serif", Georgia, serif; font-size: 0.98rem; line-height: 1.55; color: var(--af-ink);
   max-width: 76ch; }}
@@ -139,6 +155,14 @@ def excerpt(quote, source, url=None, meta=None, list_breaks=False):
             f"<blockquote>{text}</blockquote></figure>")
 
 
+def provenance(source, by, when=None):
+    """Two short lines: the source ('SEC filing · sec.gov'), then who read it ('Read by agent:gemini on 2026-11-19');
+    an agent's name is set apart, as the reviewer judges an agent's read differently from a person's."""
+    who = f"<b>{esc(by)}</b>" if by else "unknown"
+    on = f" on {esc(when)}" if when else ""
+    st.html(f'<div class="af-prov"><div>{esc(source)}</div><div class="af-prov-by">Read by {who}{on}</div></div>')
+
+
 def facts(pairs):
     """A definition list from (label, value) pairs; values may hold HTML that was escaped by the caller."""
     rows = "".join(f"<dt>{esc(k)}</dt><dd>{v}</dd>" for k, v in pairs if v not in (None, ""))
@@ -189,6 +213,23 @@ DECISION = {"shown": ("To decide", "orange", ":material/schedule:"),
 def badge(kind, key, where=st):
     label, color, icon = kind.get(key, (str(key).replace("_", " ").capitalize(), "gray", None))
     where.badge(label, color=color, icon=icon)
+
+
+LABEL_GAP = 0.04  # share of peak between two line-end names: about one 11 px line on the curve page's 420 px chart
+
+
+def spread(v, gap=LABEL_GAP):
+    """Label heights for line ends in one quarter: as close to each line as they can be, at least gap apart, within
+    0-1. Keeps the order of the lines."""
+    order = v.sort_values().index
+    y = v.loc[order].tolist()
+    for i in range(1, len(y)):
+        y[i] = max(y[i], y[i - 1] + gap)
+    top = 1.0
+    for i in reversed(range(len(y))):  # pushed above the axis: come back down, keeping the gaps
+        y[i] = min(y[i], top)
+        top = y[i] - gap
+    return pandas.Series(y, index=order).reindex(v.index)
 
 
 def share(value, bounded=False):
