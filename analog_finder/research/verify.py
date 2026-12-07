@@ -146,10 +146,46 @@ class DrugsFDA:
             self.by_brand.setdefault(brand, set()).add(appl)
             self.forms.setdefault(appl, set()).add(r["Form"].strip())
             self.by_ingredient.setdefault(ingr, set()).add(appl)
+        self._labels = None  # ApplicationDocs, loaded on first use (labels())
         self._ingredient_of = {}
         for ingr, appls in self.by_ingredient.items():
             for a in appls:
                 self._ingredient_of.setdefault(a, ingr)
+
+    def applications(self, brand):
+        """The NDA / BLA applications sold under this brand name with an ORIG approval, oldest first."""
+        appls = [a for a in self.by_brand.get(brand.strip().upper(), ())
+                 if self.appl_type.get(a) in ("NDA", "BLA") and a in self.orig_ap]
+        return sorted(appls, key=lambda a: (self.orig_ap[a], a))
+
+    def labels(self, appl):
+        """[(approval date, label URL)] of an application, oldest first: ApplicationDocs type 2 (Label) joined to
+        its approved submission in Submissions (`ApplicationDocs.SubmissionType` has trailing spaces). The date is
+        the submission's approval, when the label came into force; the document's own date where no approved
+        submission matches. One entry per URL (a label can serve several supplements), at its earliest date."""
+        if self._labels is None:
+            approved = {(r["ApplNo"], r["SubmissionType"].strip(), r["SubmissionNo"].strip()): r["SubmissionStatusDate"][:10]
+                        for r in _rows("Submissions.txt") if r["SubmissionStatus"].strip() == "AP"}
+            self._labels = {}
+            for r in _rows("ApplicationDocs.txt"):
+                if r["ApplicationDocsTypeID"].strip() != "2" or not r["ApplicationDocsURL"].strip():
+                    continue
+                key = (r["ApplNo"], r["SubmissionType"].strip(), r["SubmissionNo"].strip())
+                d = approved.get(key) or r["ApplicationDocsDate"][:10]
+                urls = self._labels.setdefault(r["ApplNo"], {})
+                url = r["ApplicationDocsURL"].strip()
+                urls[url] = min(d, urls.get(url, d))
+        return sorted(((d, u) for u, d in self._labels.get(appl, {}).items()))
+
+    def labels_before(self, appl, launch):
+        """[(approval date, URL)] of this application's labels approved before `launch`, newest first: the first is
+        the one in force at launch, the rest are what to step back to when it can't be read."""
+        return [x for x in reversed(self.labels(appl)) if x[0] < launch]
+
+    def label_before(self, appl, launch):
+        """(approval date, URL) of the newest label of this application in force before `launch`, or None."""
+        before = self.labels_before(appl, launch)
+        return before[0] if before else None
 
     def brand_approval(self, brand):
         """The earliest ORIG approval among the NDA / BLA applications sold under this brand name, or None."""

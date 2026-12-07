@@ -8,6 +8,10 @@ Without GEMINI_API_KEY the model is FakeLLM, so nothing is written (a dry run). 
 data/raw/research/runs/<timestamp>.csv, with each analog's cost and the run's. --max-cost stops before the next analog
 once the run has cost that much (one analog can go past it).
 
+Each analog's rows, report lines and logs are written as soon as it's read, so a run that stops keeps what it read,
+and the next run picks up the rest (written items wait for review, so the queue skips them). A reader that fails is
+reported as `failed` and the run goes on; Gemini refusing twice with 429 (quota used up) stops the run.
+
 Spec: analog_finder/docs/components/extract.md
 """
 import argparse
@@ -68,53 +72,108 @@ def cost_row(analog_id, usage):
 
 
 def run(items, analogs, gate, llm, fda=None, source_url=None, existing=frozenset(), generic_entry=None,
-        max_cost=None):
+        max_cost=None, cache_dir=None, logs=None, search_cache_dir=None, on_analog=None):
     """Read every queue item; returns (rows to write, report rows). Label fields share one model call per analog.
 
     max_cost: stop before the next analog once the model has cost this much (USD); the items left are reported as
-    not read. Each analog's cost is a report row (outcome `cost`), and so is the run's (analog_id `(run)`)."""
+    not read. Each analog's cost is a report row (outcome `cost`), and so is the run's (analog_id `(run)`).
+    logs: a dict that gains the competitor reader's logs, `competitors` (every name) and `searches` (queries and
+    links, never fetched). cache_dir: where label checks are cached; search_cache_dir: where search answers are.
+    on_analog(rows, report, logs): called with each analog's part as soon as it's read (and last with the run's
+    cost row), so the caller can write it then. A reader that raises is reported `failed` and the run goes on;
+    llm.QuotaExhausted stops it (the items left are `not read`)."""
     rows, report = [], []
     usage = getattr(llm, "usage", None)
+    stop = None  # why the run stopped early: (reason, detail)
     for analog_id, group in items.groupby("analog_id", sort=False):
-        if max_cost is not None and spent(llm) >= max_cost:
-            report += [[analog_id, f, "not read", "--max-cost reached", f"{spent(llm):.4f} of {max_cost} USD spent"]
-                       for f in group.field]
+        if stop is None and max_cost is not None and spent(llm) >= max_cost:
+            stop = ("--max-cost reached", f"{spent(llm):.4f} of {max_cost} USD spent")
+        if stop:
+            part = [[analog_id, f, "not read", *stop] for f in group.field]
+            report += part
+            if on_analog:
+                on_analog([], part, {})
             continue
         start = len(usage) if usage is not None else 0
         a, fields = analogs[analog_id], list(group.field)
-        results = []
+        results, part_rows, part = [], [], []
         label = [f for f in fields if f in LABEL_FIELDS]
+        readers = []
         if label:
-            results.append(extract.read_label(a, gate, llm, label))
+            readers.append((label, lambda: extract.read_label(a, gate, llm, label)))
         if "launch_date" in fields:
-            results.append(extract.read_launch_date(a, gate, llm, source_url))
+            readers.append((["launch_date"], lambda: extract.read_launch_date(a, gate, llm, source_url)))
         if "n_competitors_at_launch" in fields:
             fda = fda or verify.DrugsFDA()
-            results.append(extract.read_competitors(a, llm, fda, generic_entry))
+            readers.append((["n_competitors_at_launch"], lambda: extract.read_competitors(
+                a, gate, llm, fda, generic_entry, cache_dir, search_cache_dir=search_cache_dir)))
+        for read_fields, read in readers:
+            if stop:
+                part += [[analog_id, f, "not read", *stop] for f in read_fields]
+                continue
+            try:
+                results.append(read())
+            except llm_mod.QuotaExhausted as e:
+                stop = ("Gemini quota used up", str(e))
+                part += [[analog_id, f, "not read", *stop] for f in read_fields]
+            except Exception as e:  # one analog's error doesn't end the run
+                part += [[analog_id, f, "failed", type(e).__name__, str(e)[:300]] for f in read_fields]
+        part_logs = {"competitors": [], "searches": []}
         for res in results:
+            part_logs["competitors"] += res.log
+            part_logs["searches"] += res.searches
             for r in res.rows:
                 if (r["analog_id"], r["field"], r["value"], r["quote"]) in existing:
-                    report.append([analog_id, r["field"], "skipped", "same value and quote already in the file", ""])
+                    part.append([analog_id, r["field"], "skipped", "same value and quote already in the file", ""])
                     continue
-                rows.append(r)
-                report.append([analog_id, r["field"], "written", r["quote_check"], r["notes"]])
-            report += [[analog_id, f, "skipped", why, detail] for f, why, detail in res.skipped]
+                part_rows.append(r)
+                part.append([analog_id, r["field"], "written", r["quote_check"], r["notes"]])
+            part += [[analog_id, f, "skipped", why, detail] for f, why, detail in res.skipped]
         if usage is not None:
-            report.append(cost_row(analog_id, usage[start:]))
+            part.append(cost_row(analog_id, usage[start:]))
+        rows += part_rows
+        report += part
+        if logs is not None:
+            for k, v in part_logs.items():
+                logs.setdefault(k, []).extend(v)
+        if on_analog:
+            on_analog(part_rows, part, part_logs)
     if usage is not None:
         report.append(cost_row("(run)", usage))
+        if on_analog:
+            on_analog([], [report[-1]], {})
     return rows, report
 
 
-def write_report(report, out_dir=None):
-    out_dir = out_dir or RAW / "research" / "runs"
-    out_dir.mkdir(parents=True, exist_ok=True)
-    path = out_dir / f"{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}.csv"
-    with path.open("w", newline="") as fh:
-        w = csv.writer(fh)
-        w.writerow(REPORT_COLS)
-        w.writerows(report)
+LOG_COLS = {"competitors": extract.COMPETITOR_LOG_COLS, "searches": extract.SEARCH_LOG_COLS}
+
+
+def write_report(report, out_dir=None, logs=None, path=None):
+    """Append report rows to the run report, <timestamp>.csv (a new one when `path` is None), and each non-empty log
+    next to it (<timestamp>-competitors.csv, <timestamp>-searches.csv); headers on first write. Returns the path."""
+    if path is None:
+        out_dir = out_dir or RAW / "research" / "runs"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        path = out_dir / f"{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}.csv"
+    _append_csv(path, REPORT_COLS, report)
+    for name, entries in (logs or {}).items():
+        if entries:
+            _append_csv(path.with_name(f"{path.stem}-{name}.csv"), LOG_COLS[name], entries)
     return path
+
+
+def _append_csv(path, cols, entries):
+    new = not path.exists()
+    with path.open("a", newline="") as fh:
+        if entries and isinstance(entries[0], dict):
+            w = csv.DictWriter(fh, cols, extrasaction="ignore")
+            if new:
+                w.writeheader()
+        else:
+            w = csv.writer(fh)
+            if new:
+                w.writerow(cols)
+        w.writerows(entries)
 
 
 def main(argv=None, out=sys.stdout, gate=None, llm=None, fda=None, evidence_path=None):
@@ -161,26 +220,37 @@ def main(argv=None, out=sys.stdout, gate=None, llm=None, fda=None, evidence_path
     if "n_competitors_at_launch" in set(q.field):
         fda = fda or verify.DrugsFDA()
         generic = verify.GenericEntry(tables["analogs"], fda, verify.MedicaidGenerics())
-    rows, report = run(q, analogs, gate or default_gate(), llm, fda, args.source_url, existing_keys(evidence),
-                       generic, args.max_cost)
-
-    if dry:
-        report = [[a, f, "not written (dry run)" if o == "written" else o, why, d] for a, f, o, why, d in report]
     print(f"{len(q)} item(s) for {q.analog_id.nunique()} analog(s); model {llm.name}", file=out)
-    for r in report:
-        print("  " + "  ".join(str(x) for x in r if x != ""), file=out)
+    report_path = None
+
+    def mark(report):
+        return [[a, f, "not written (dry run)" if o == "written" else o, why, d] for a, f, o, why, d in report]
+
+    def on_analog(part_rows, part, part_logs):  # written as soon as each analog is read
+        nonlocal report_path
+        if dry:
+            part = mark(part)
+        elif part_rows:
+            extract.append_rows(part_rows, evidence_path)
+        for r in part:
+            print("  " + "  ".join(str(x) for x in r if x != ""), file=out, flush=True)
+        report_path = write_report(part, logs=part_logs, path=report_path)
+
+    rows, report = run(q, analogs, gate or default_gate(), llm, fda, args.source_url, existing_keys(evidence),
+                       generic, args.max_cost, cfg["paths"]["cache"] / "competitor_labels", None,
+                       cfg["paths"]["cache"] / "competitor_searches", on_analog)
     if dry:
+        report = mark(report)
         why = "no GEMINI_API_KEY, so the model is FakeLLM" if llm.name == "fake" else "--dry-run"
         print(f"Nothing written ({why}).", file=out)
     elif rows:
-        extract.append_rows(rows, evidence_path)
         print(f"Appended {len(rows)} row(s) to {evidence_path} (approved=false). Review them, then run "
               "`python -m pipeline.labels --check`.", file=out)
     if hasattr(llm, "usage"):
         cap = f" (cap {args.max_cost:.2f} USD)" if args.max_cost is not None else ""
         price = "" if getattr(llm, "priced", False) or llm.name == "fake" else ", no price in llm_prices.yaml"
         print(f"Run cost: {spent(llm):.4f} USD{cap}{price}", file=out)
-    print(f"Run report: {write_report(report)}", file=out)
+    print(f"Run report: {report_path}", file=out)
     return rows, report
 
 
