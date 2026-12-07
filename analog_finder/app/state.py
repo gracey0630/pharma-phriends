@@ -151,6 +151,54 @@ def card_source(fd):
             f"Fact-checked against the scores and facts; the template card if a check fails ({setting}).")
 
 
+# --- the model's blind ranking (llm_rank.md) -----------------------------------------------------------------------
+
+def rank_llm():
+    """The model for the blind ranking: Gemini with a key. Tests put FakeLLM fixtures in `rank_llm_fixtures`."""
+    from analog_finder import llm as llm_module
+    fixtures = st.session_state.get("rank_llm_fixtures")
+    return llm_module.FakeLLM(fixtures) if fixtures else llm_module.get_llm()
+
+
+def rank_available():
+    """(can run, why not): the ranking needs a real model, never FakeLLM's made-up answer."""
+    if st.session_state.get("rank_llm_fixtures") or env("GEMINI_API_KEY"):
+        return True, ""
+    return False, "Needs GEMINI_API_KEY and GEMINI_MODEL in .env."
+
+
+def rank_on(fd):
+    """The page toggle's value: llm_rank.enabled in scoring.yaml until the forecaster flips it."""
+    return st.session_state.get("llm_rank_on", bool((fd.config.get("llm_rank") or {}).get("enabled", False)))
+
+
+def blind_ranking(fd, name=None):
+    """(BlindRanking or None, problem). Asked once per scored candidate set in a session; the file cache in
+    data/cache/llm_rank/ keeps the model from being asked the same question again in a later session."""
+    from analog_finder.finder import llm_rank
+    name = name or scenario()
+    key = f"blind|{name}|{id(fd.scores)}"
+    held = st.session_state.get(key)
+    if held is not None:
+        return held
+    cfg = fd.config.get("llm_rank") or {}
+    try:
+        out = (llm_rank.rank(fd.target, fd.candidates, rank_llm(), top_n=cfg.get("top_n", 10), evidence=fd.evidence,
+                             use_evidence=fd.config["use_evidence"], cache_dir=fd.config["paths"]["cache"],
+                             scenario=name), "")
+    except llm_rank.RankError as e:
+        out = (None, f"The model's ranking isn't available: {e}.")
+    st.session_state[key] = out
+    return out
+
+
+def forget_blind():
+    """Drop the session's blind rankings (the toggle turned off), so turning it on again asks afresh (the file
+    cache still answers a question already asked)."""
+    for k in [k for k in st.session_state if str(k).startswith("blind|")]:
+        del st.session_state[k]
+
+
 # --- the confirm loop (D3) ----------------------------------------------------------------------------------------
 
 def _queue_key(name):
