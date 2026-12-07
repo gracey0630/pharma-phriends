@@ -52,7 +52,7 @@ b = _run(pick, name, stamp)
 drug = b.candidates.set_index("analog_id").drug_name.to_dict()
 
 with st.container(horizontal=True, gap="small"):
-    st.badge(f"Held out: {b.name}", icon=":material/visibility_off:", color="violet")
+    st.badge(f"Held out: {b.name}", icon=":material/visibility_off:", color="gray")
     st.badge(f"{name.title()} settings: {cfg['embedder']}, scoring.yaml weights", icon=":material/tune:", color="gray",
              help="Same filters, embedder and weights as the finder; matching on indication text and class only "
                   "(no label reads), as in the evaluation.")

@@ -21,6 +21,13 @@ use_evidence: false
 # auto uses Gemini when GEMINI_API_KEY is set, else the template; gemini without a key is an error.
 summaries: template
 
+# The model's blind ranking (llm_rank.md; D4 amended 2026-12-03): a second opinion shown next to the score's ranking,
+# never instead of it. The model sees the drug information only (no scores) and picks its top_n. Off by default;
+# the CLI's --llm-rank and the app's toggle turn it on for a run. Needs GEMINI_API_KEY.
+llm_rank:
+  enabled: false
+  top_n: 10
+
 # Hard filters (D1, D2), applied in step 3.
 filters:
   usable_only: true        # only analogs that pass the checks.md funnel (enough data, no generic entry, no late launch)

@@ -13,7 +13,7 @@ import sys
 import pandas as pd
 
 from analog_finder import io
-from analog_finder.finder import curve, embed, filters, loop, rerank, score, summarize
+from analog_finder.finder import curve, embed, filters, llm_rank, loop, rerank, score, summarize
 from analog_finder.finder.target import load_target
 
 STAGES = ["filters", "embed", "score", "loop", "curve"]
@@ -32,6 +32,9 @@ def parse_args(argv=None):
     ap.add_argument("--decided-by", default="forecaster", help="name recorded with each decision")
     ap.add_argument("--summaries", choices=summarize.MODES, default=None,
                     help="candidate cards: template (offline), gemini, or auto (default: config/scoring.yaml)")
+    ap.add_argument("--llm-rank", action=argparse.BooleanOptionalAction, default=None,
+                    help="also show the model's blind ranking next to the score's (needs GEMINI_API_KEY; "
+                         "default: llm_rank.enabled in config/scoring.yaml)")
     return ap.parse_args(argv)
 
 
@@ -68,6 +71,13 @@ def run(args, tables=None, out=sys.stdout, ask=input):
                            target, cands)
     state["scores"] = scores
     print_ranking(scores, cands, out)
+    rank_cfg = cfg.get("llm_rank") or {}
+    if args.llm_rank if args.llm_rank is not None else rank_cfg.get("enabled", False):
+        blind = llm_rank.rank(target, cands, top_n=rank_cfg.get("top_n", 10),
+                              evidence=evidence, use_evidence=use_ev, cache_dir=cfg["paths"]["cache"],
+                              scenario=args.scenario)
+        state["llm_rank"] = blind
+        print_blind(scores, blind, cands, cfg["top_k"], out)
     if args.until == "score":
         return state
 
@@ -154,6 +164,25 @@ def print_ranking(scores, cands, out, n=10):
               file=out)
 
 
+def print_blind(scores, blind, cands, top_k, out):
+    """The model's blind top n next to the score's ranks, and how far the two agree (llm_rank.compare)."""
+    names = cands.set_index("analog_id").drug_name
+    table, s = llm_rank.compare(scores, blind, top_k)
+    print(f"\nModel's blind ranking ({blind.model}; it saw the drug information, not the scores). "
+          "The score's ranking is the one used:", file=out)
+    print(f"{'model':>5}  {'score':>5}  {'analog':<22}reason", file=out)
+    for r in table.itertuples(index=False):
+        m = "" if pd.isna(r.model_rank) else f"#{r.model_rank}"
+        print(f"{m:>5}  {'#' + str(r.score_rank):>5}  {names[r.analog_id]:<22}"
+              f"{r.reason or '(not in the model top ' + str(s['n']) + ')'}", file=out)
+    rho = "n/a" if s["spearman"] is None else f"{s['spearman']:+.2f}"
+    print(f"Agreement: {s['overlap_top_k']} of the top {s['top_k']} and {s['overlap_top_n']} of the top {s['n']} "
+          f"in both; rank correlation of the model's picks {rho}; their median score rank "
+          f"{s['median_score_rank']:g}.", file=out)
+    for p in blind.problems:
+        print(f"   dropped from the model's answer: {p}", file=out)
+
+
 def make_queue(args, cfg, scores, output):
     path = cfg["paths"]["scenarios_out"] / output / "analog_recommendations.csv"
     if args.resume:
@@ -221,7 +250,7 @@ def interact(queue, cands, by, out, ask, save, show):
 def main(argv=None):
     try:
         run(parse_args(argv))
-    except summarize.SummaryError as e:
+    except (summarize.SummaryError, llm_rank.RankError) as e:
         raise SystemExit(f"error: {e}") from None
 
 

@@ -51,7 +51,7 @@ typ = state.typical(fd)
 
 with st.container(horizontal=True, gap="small"):
     if state.mode() == "demo":
-        st.badge("Demo data", icon=":material/science:", color="violet")
+        st.badge("Demo data", icon=":material/science:", color="orange")
     st.badge("Illustrative", icon=":material/info:", color="orange",
              help="Not a forecast: placeholder inputs, Medicaid-derived shapes, few analogs (user journey step 5).")
     st.badge(f"{len(w)} analogs · Medicaid prescriptions", icon=":material/stacked_line_chart:", color="gray")

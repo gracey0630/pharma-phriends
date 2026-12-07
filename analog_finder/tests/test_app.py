@@ -165,3 +165,26 @@ def test_demo_sandbox_copies_and_never_writes_the_team_files(tmp_path, team_evid
     assert sorted(f.name for f in (root / "torevia").glob("*.csv")) == sorted(f.name for f in COMMITTED.glob("*.csv"))
     demo.reset(tmp_path / "sandbox")
     assert not (tmp_path / "sandbox").exists()
+
+
+def test_finder_blind_ranking_toggle(run_app, team_evidence, monkeypatch):
+    """Off by default and disabled without a key; on, the model's picks show next to the score's, which still decide."""
+    from analog_finder.app import state
+    monkeypatch.setattr(state, "env", lambda name, default=None: None)
+    at = run_app("views/finder.py", team_evidence)
+    toggle = at.toggle(key="llm_rank_on")
+    assert toggle.disabled and not toggle.value and "GEMINI_API_KEY" in toggle.help
+    top5 = shown(at)
+
+    answer = {"ranking": [{"analog_id": a, "reason": "Same disease."} for a in reversed(top5)]}
+    at = run_app("views/finder.py", team_evidence, rank_llm_fixtures={"blind_ranking": answer}, llm_rank_on=True)
+    assert not at.exception and not at.warning
+    assert shown(at) == top5                                                     # the score's order decides
+    assert at.expander[0].label == "Second opinion (preview): agrees on 5 of the top 5 and 5 of the top 10"
+    # #1 and #5 swap (4 places: moved), #2 and #4 are 2 apart (agree), the score's #6-#10 aren't the model's
+    html = " ".join(h.proto.body for h in at.get("html"))
+    assert "model #5" in html                                                     # on the top card
+    assert html.count('class="af-so-row af-so-moved"') == 2 and html.count('class="af-so-row af-so-score"') == 5
+    assert "Agrees on" in html
+    assert html.rindex("af-so-row af-so-moved") < html.index("af-so-row af-so-score")  # ranking order: model's picks first
+    assert at.toggle(key="llm_rank_on").label == "Show second opinion"

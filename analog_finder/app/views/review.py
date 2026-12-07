@@ -57,7 +57,7 @@ ui.header("Review label reads",
           "A value the agent read is used only after a person approves it here. Check each value against its "
           "quote; for launch dates and competitor counts, open the source.")
 if state.mode() == "demo":
-    st.badge("Demo data", icon=":material/science:", color="violet",
+    st.badge("Demo data", icon=":material/science:", color="orange",
              help="Sample agent reads in a sandbox copy; the team's files aren't changed.")
 if "review_flash" in st.session_state:  # set by the last decision; shown before any st.stop() below
     st.toast(st.session_state.pop("review_flash"), icon=":material/check_circle:")

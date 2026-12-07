@@ -30,7 +30,7 @@ ui.header(f"{t.name} launch analogs",
           "is most like, the label evidence behind them, and the uptake curve they imply.")
 with st.container(horizontal=True, gap="small"):
     if state.mode() == "demo":
-        st.badge("Demo data", icon=":material/science:", color="violet",
+        st.badge("Demo data", icon=":material/science:", color="orange",
                  help="Sample agent reads in a sandbox copy; the team's files aren't changed.")
     label, why = state.card_source(fd)
     st.badge(label, icon=":material/description:", color="gray", help=why)
