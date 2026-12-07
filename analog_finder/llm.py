@@ -14,6 +14,7 @@ config/llm_prices.yaml) to `.usage`; `.cost` is their total, which `--max-cost` 
 """
 import copy
 import json
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -23,10 +24,30 @@ from pipeline.common import env
 
 PRICES = Path(__file__).parent / "config" / "llm_prices.yaml"
 THINKING = ("minimal", "low", "medium", "high")
+TIMEOUT_S = 300  # per request; a search with high thinking takes 1-2 minutes, and one hung for 40 (2026-12-06)
+RETRY_WAIT_S = 30  # before the one retry of a rate-limited (429) or overloaded (500, 503) request
+RETRY_CODES = (429, 500, 503)
 
 
 class LLMError(RuntimeError):
-    """The model's answer couldn't be used (not JSON, missing required keys, or no text)."""
+    """The model's answer couldn't be used (not JSON, missing required keys, or no text), or the request timed out
+    twice."""
+
+
+class QuotaExhausted(LLMError):
+    """Gemini refused a request twice with 429: the daily search quota or the rate limit is used up. A run stops
+    here rather than carry on without searches (research/__main__.py)."""
+
+
+def _status(e):
+    """The HTTP status of a google-genai API error (APIError.code), else None."""
+    code = getattr(e, "code", None)
+    return code if isinstance(code, int) else None
+
+
+def _is_timeout(e):
+    """A request that ran out of time (httpx, which google-genai uses, or Python's own)."""
+    return isinstance(e, TimeoutError) or any("Timeout" in c.__name__ for c in type(e).__mro__)
 
 
 @dataclass(frozen=True)
@@ -148,16 +169,18 @@ class FakeLLM(_Metered):
 class GeminiLLM(_Metered):
     """Gemini via the google-genai SDK: JSON output constrained to the schema, or Google Search grounding."""
 
-    def __init__(self, api_key, model, client=None, prices=None):
+    def __init__(self, api_key, model, client=None, prices=None, timeout_s=TIMEOUT_S, retry_wait_s=RETRY_WAIT_S):
         if not model:
             raise ValueError("GEMINI_MODEL is not set: add it to .env (see .env.example)")
         if client is None:
             from google import genai  # imported here so offline runs and tests don't need the SDK loaded
-            client = genai.Client(api_key=api_key)
+            from google.genai import types
+            client = genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=int(timeout_s * 1000)))
         self.client = client
         self.model = model
         self.name = f"gemini:{model}"
         self.price = (load_prices() if prices is None else prices).get(model)
+        self.retry_wait_s = retry_wait_s
         self._init_usage()
 
     def _call(self, prompt, title, kind, thinking, **config):
@@ -165,7 +188,21 @@ class GeminiLLM(_Metered):
         _check_thinking(thinking)
         cfg = types.GenerateContentConfig(thinking_config=types.ThinkingConfig(thinking_level=thinking.upper()),
                                           **config)
-        response = self.client.models.generate_content(model=self.model, contents=prompt, config=cfg)
+        for attempt in (1, 2):  # a timeout, a 429 or a 500 / 503 is retried once (after a wait, except a timeout)
+            try:
+                response = self.client.models.generate_content(model=self.model, contents=prompt, config=cfg)
+                break
+            except Exception as e:
+                timeout, code = _is_timeout(e), _status(e)
+                if not (timeout or code in RETRY_CODES):
+                    raise
+                if attempt == 2:
+                    if code == 429:
+                        raise QuotaExhausted(f"Gemini refused '{title}' twice (429: quota or rate limit)") from e
+                    why = "timed out" if timeout else f"failed ({code})"
+                    raise LLMError(f"Gemini request for '{title}' {why} twice") from e
+                if not timeout:
+                    time.sleep(self.retry_wait_s)
         self.usage.append(self._usage(response, title, kind))
         return response
 

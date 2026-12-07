@@ -191,3 +191,77 @@ def test_fake_cost_per_call():
 def test_price_file_has_the_agent_model():
     p = llm.load_prices()["gemini-4-hydrogen"]
     assert {"input", "output", "cached_input", "search_query", "checked", "source"} <= set(p)
+
+
+# --- timeout (a request hung for 40 minutes on the first live competitor run, 2026-12-06) ----------------
+
+class ReadTimeout(Exception):  # named like httpx's
+    pass
+
+
+class FlakyModels(StubModels):
+    def __init__(self, text, failures):
+        super().__init__(text)
+        self.failures = list(failures)
+
+    def generate_content(self, model, contents, config):
+        if self.failures:
+            raise self.failures.pop(0)
+        return super().generate_content(model, contents, config)
+
+
+def _flaky(failures):
+    models = FlakyModels(json.dumps({"headline": "h", "similarities": []}), failures)
+    gem = llm.GeminiLLM("key", "gemini-test", client=SimpleNamespace(models=models), prices=PRICES, retry_wait_s=0)
+    return gem, models
+
+
+class APIError(Exception):  # like google.genai.errors.APIError: the HTTP status in .code
+    def __init__(self, code):
+        super().__init__(f"{code} error")
+        self.code = code
+
+
+def test_timeout_is_retried_once():
+    gem, models = _flaky([ReadTimeout("read timed out")])
+    assert gem.generate_json("p", CARD)["headline"] == "h" and len(models.requests) == 1 and len(gem.usage) == 1
+
+
+def test_second_timeout_is_an_llm_error():
+    gem, _ = _flaky([ReadTimeout("1"), TimeoutError("2")])
+    with pytest.raises(llm.LLMError, match="timed out twice"):
+        gem.generate_json("p", CARD)
+
+
+def test_other_errors_are_not_retried():
+    gem, _ = _flaky([ValueError("bad request"), ReadTimeout("never reached")])
+    with pytest.raises(ValueError):
+        gem.generate_json("p", CARD)
+
+
+# --- rate limits and overload (before the 37-analog run, 2026-12-07) ---------------------------------------
+
+@pytest.mark.parametrize("code", [429, 500, 503])
+def test_rate_limit_and_overload_are_retried_once(code):
+    gem, models = _flaky([APIError(code)])
+    assert gem.generate_json("p", CARD)["headline"] == "h" and len(models.requests) == 1
+
+
+def test_429_twice_is_quota_exhausted():
+    gem, _ = _flaky([APIError(429), APIError(429)])
+    with pytest.raises(llm.QuotaExhausted, match="429"):
+        gem.generate_json("p", CARD)
+    assert issubclass(llm.QuotaExhausted, llm.LLMError)
+
+
+def test_503_twice_is_an_llm_error_not_quota():
+    gem, _ = _flaky([APIError(503), APIError(503)])
+    with pytest.raises(llm.LLMError, match=r"failed \(503\) twice") as e:
+        gem.generate_json("p", CARD)
+    assert not isinstance(e.value, llm.QuotaExhausted)
+
+
+def test_a_bad_request_is_not_retried():
+    gem, _ = _flaky([APIError(400), APIError(429)])
+    with pytest.raises(APIError):
+        gem.generate_json("p", CARD)
