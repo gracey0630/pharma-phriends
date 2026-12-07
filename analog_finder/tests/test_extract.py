@@ -451,6 +451,27 @@ def test_quota_used_up_in_a_search_is_not_swallowed(label_pages):
         extract.read_competitors(ANALOG, label_pages, NoQuota(["Midbrand"]), LabelFDA())
 
 
+def test_progress_shows_each_step(label_pages, tmp_path):
+    lines = []
+    extract.read_competitors(ANALOG, label_pages, CompetitorLLM(NAMES), LabelFDA(), progress=lines.append,
+                             search_cache_dir=tmp_path)
+    steps = [re.sub(r"\d+ s\b", "N s", line) for line in lines]
+    assert steps[:4] == ["[zepra_oral] search 1/2: done (1 queries, N s)", "[zepra_oral] search 2/2: done (0 queries, N s)",
+                         "[zepra_oral] listing: 6 names", "[zepra_oral] free checks: 4 pass, 2 dropped"]
+    assert steps[4:8] == ["[zepra_oral] label 1/4 Twoapps (2010-09-01): kept",
+                          "[zepra_oral] label 2/4 Midbrand (2010-09-01): kept",
+                          "[zepra_oral] label 3/4 Otherbrand (2010-09-01): dropped (label doesn't show the same disease "
+                          "and setting: another disease)",
+                          "[zepra_oral] label 4/4 Nolabel: dropped (no label before launch)"]
+    assert steps[-1] == "[zepra_oral] done: 2 kept, 4 paid label checks, N s"
+    again = []
+    extract.read_competitors(ANALOG, label_pages, CompetitorLLM(NAMES), LabelFDA(), progress=again.append,
+                             search_cache_dir=tmp_path)
+    assert again[:2] == ["[zepra_oral] search 1/2: saved, not run again", "[zepra_oral] search 2/2: saved, not run again"]
+    silent = extract.read_competitors(ANALOG, label_pages, CompetitorLLM(NAMES), LabelFDA())  # no progress: quiet
+    assert silent.rows[0]["value"] == "2"
+
+
 def test_label_not_fetched_is_dropped_for_a_person(tmp_path):
     res = extract.read_competitors(ANALOG, FakeGate(tmp_path, {}), CompetitorLLM(["Midbrand"]), LabelFDA())
     (e,) = res.log

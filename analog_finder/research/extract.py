@@ -14,6 +14,7 @@ import hashlib
 import json
 import io as _io
 import re
+import time
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from pathlib import Path
@@ -426,20 +427,30 @@ def _in_text(name, text):
 
 
 def read_competitors(analog, gate, llm, fda, generic_entry=None, cache_dir=None, max_label_checks=MAX_LABEL_CHECKS,
-                     search_cache_dir=None):
+                     search_cache_dir=None, progress=None):
     """The n_competitors_at_launch row (extract.md, How the agent works, step 5):
     2 searches suggest names -> one listing call (their names + the model's memory) -> free checks in local files
     (verify.check_competitors) -> label check on each name that passes (newest label of each NDA / BLA in force
     before the launch; an older one if it has no Indications section) -> value = number kept. Every name is logged
     in `res.log`; search queries and links (never fetched) in `res.searches`. cache_dir: label checks;
-    search_cache_dir: search answers."""
+    search_cache_dir: search answers. progress: called with a line of text after each step (searches, listing, free
+    checks, each name's label check), so a long run shows where it is."""
     res = Result()
+    started = time.monotonic()
+
+    def say(msg):
+        if progress:
+            spent = getattr(llm, "cost", None)
+            cost = f"  [{spent:.2f} USD so far]" if isinstance(spent, (int, float)) and spent else ""
+            progress(f"[{analog.analog_id}] {msg}{cost}")
+
     launch = analog.launch_point if len(analog.launch_point) == 10 else f"{analog.launch_point[:7]}-01"
     oral = analog.analog_id.endswith("_oral")
     base = {"analog_id": analog.analog_id}
 
     texts = []
-    for title, prompt in SEARCH_PROMPTS:
+    for i, (title, prompt) in enumerate(SEARCH_PROMPTS, 1):
+        t0 = time.monotonic()
         try:
             s, cached = search(llm, prompt.format(launch=launch, indication=analog.indication), title,
                                search_cache_dir)
@@ -449,8 +460,11 @@ def read_competitors(analog, gate, llm, fda, generic_entry=None, cache_dir=None,
             res.searches.append({**base, "search": title, "query": "", "title": "", "uri": "",
                                  "note": f"search failed: {e}"})
             texts.append("(search failed)")
+            say(f"search {i}/{len(SEARCH_PROMPTS)}: failed ({e})")
             continue
         texts.append(s.text or "(no answer)")
+        say(f"search {i}/{len(SEARCH_PROMPTS)}: " + ("saved, not run again" if cached else
+                                                     f"done ({len(s.queries)} queries, {time.monotonic() - t0:.0f} s)"))
         saved = "; saved search" if cached else ""
         res.searches += [{**base, "search": title, "query": q, "title": "", "uri": "", "note": saved.lstrip("; ")}
                          for q in s.queries]
@@ -477,18 +491,21 @@ def read_competitors(analog, gate, llm, fda, generic_entry=None, cache_dir=None,
             log(name, "dropped", "the analog itself")
         else:
             proposed.append(p)
+    say(f"listing: {len(proposed)} names")
     passed, dropped = verify.check_competitors(proposed, launch, fda, generic_entry, oral=oral)
     for name, why in dropped:
         log(name, "dropped", why)
+    say(f"free checks: {len(passed)} pass, {len(proposed) - len(passed)} dropped")
 
     kept, checks, names = [], 0, {str(p["brand"]).strip().upper(): str(p["brand"]).strip() for p in proposed}
-    for comp in passed:
+    for n, comp in enumerate(passed, 1):
         name = names.get(comp.brand, comp.brand.title())
         # per application, its labels before launch, newest first (an older one only when a newer one isn't a label)
         labels = [lbs for a in fda.applications(comp.brand) if (lbs := fda.labels_before(a, launch))]
         info = {"approval_date": comp.approval_date}
         if not labels:
             log(name, "dropped", "no label before launch, check by hand", **info)
+            say(f"label {n}/{len(passed)} {name}: dropped (no label before launch)")
             continue
         found, failed, unquoted, said_no, unreadable, capped = None, [], [], [], [], False
         for appl_labels in labels:
@@ -537,7 +554,11 @@ def read_competitors(analog, gate, llm, fda, generic_entry=None, cache_dir=None,
         else:
             where, c = said_no[-1]
             log(name, "dropped", f"label doesn't show the same disease and setting: {c['reason']}", **info, **where)
+        e = res.log[-1]
+        say(f"label {n}/{len(passed)} {name}" + (f" ({e['label_date']})" if e["label_date"] else "") + f": {e['status']}"
+            + ("" if e["status"] == "kept" else f" ({e['reason'][:90]})"))
 
+    say(f"done: {len(kept)} kept, {checks} paid label checks, {time.monotonic() - started:.0f} s")
     listed = ", ".join(f"{names.get(k.brand, k.brand.title())} ({k.approval_date})" for k in kept) or "none"
     quote = f"[derived, verify each date] approved for the same indication before launch: {listed}"
     notes = [f"suggested by 2 searches and the model, checked in Drugs@FDA and on each label in force before the "

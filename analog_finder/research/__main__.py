@@ -72,7 +72,7 @@ def cost_row(analog_id, usage):
 
 
 def run(items, analogs, gate, llm, fda=None, source_url=None, existing=frozenset(), generic_entry=None,
-        max_cost=None, cache_dir=None, logs=None, search_cache_dir=None, on_analog=None):
+        max_cost=None, cache_dir=None, logs=None, search_cache_dir=None, on_analog=None, progress=None):
     """Read every queue item; returns (rows to write, report rows). Label fields share one model call per analog.
 
     max_cost: stop before the next analog once the model has cost this much (USD); the items left are reported as
@@ -81,7 +81,8 @@ def run(items, analogs, gate, llm, fda=None, source_url=None, existing=frozenset
     links, never fetched). cache_dir: where label checks are cached; search_cache_dir: where search answers are.
     on_analog(rows, report, logs): called with each analog's part as soon as it's read (and last with the run's
     cost row), so the caller can write it then. A reader that raises is reported `failed` and the run goes on;
-    llm.QuotaExhausted stops it (the items left are `not read`)."""
+    llm.QuotaExhausted stops it (the items left are `not read`). progress: called with a line of text as each analog
+    starts and after each step of the competitor reader."""
     rows, report = [], []
     usage = getattr(llm, "usage", None)
     stop = None  # why the run stopped early: (reason, detail)
@@ -96,6 +97,8 @@ def run(items, analogs, gate, llm, fda=None, source_url=None, existing=frozenset
             continue
         start = len(usage) if usage is not None else 0
         a, fields = analogs[analog_id], list(group.field)
+        if progress:
+            progress(f"[{analog_id}] reading {', '.join(fields)}")
         results, part_rows, part = [], [], []
         label = [f for f in fields if f in LABEL_FIELDS]
         readers = []
@@ -106,7 +109,7 @@ def run(items, analogs, gate, llm, fda=None, source_url=None, existing=frozenset
         if "n_competitors_at_launch" in fields:
             fda = fda or verify.DrugsFDA()
             readers.append((["n_competitors_at_launch"], lambda: extract.read_competitors(
-                a, gate, llm, fda, generic_entry, cache_dir, search_cache_dir=search_cache_dir)))
+                a, gate, llm, fda, generic_entry, cache_dir, search_cache_dir=search_cache_dir, progress=progress)))
         for read_fields, read in readers:
             if stop:
                 part += [[analog_id, f, "not read", *stop] for f in read_fields]
@@ -238,7 +241,8 @@ def main(argv=None, out=sys.stdout, gate=None, llm=None, fda=None, evidence_path
 
     rows, report = run(q, analogs, gate or default_gate(), llm, fda, args.source_url, existing_keys(evidence),
                        generic, args.max_cost, cfg["paths"]["cache"] / "competitor_labels", None,
-                       cfg["paths"]["cache"] / "competitor_searches", on_analog)
+                       cfg["paths"]["cache"] / "competitor_searches", on_analog,
+                       lambda msg: print(f"  {msg}", file=out, flush=True))
     if dry:
         report = mark(report)
         why = "no GEMINI_API_KEY, so the model is FakeLLM" if llm.name == "fake" else "--dry-run"
