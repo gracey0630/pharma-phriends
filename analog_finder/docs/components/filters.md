@@ -15,6 +15,6 @@ Decisions made:
 - **Too few candidates:** fewer than 2 × `top_k` (the top 5 plus replacements) is a warning and the run continues; none is an error.
 
 Open questions:
-- Clinic-administered sc products are still in the sc pool (no self-administered flag yet; CLAUDE.md known issues). When the flag exists, it becomes a filter here. Decides: workstream A/D.
+- Clinic-administered sc products are still in the sc pool (no self-administered flag yet; docs/status.md known issues). When the flag exists, it becomes a filter here. Decides: workstream A/D.
 
 Done when: Latuda, Rexulti, Vraylar, Caplyta and Lybalvi pass for Torevia; `--holdout latuda_oral` removes Latuda; tests cover each flag. ✅ (`tests/test_filters.py`; 213 oral candidates for Torevia, 212 with the holdout)

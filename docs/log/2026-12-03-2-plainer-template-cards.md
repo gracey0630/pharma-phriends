@@ -1,0 +1,5 @@
+# 2026-12-03: plainer template cards
+
+Christina, `ch/card-wording`
+
+template cards in plain sentences naming both drugs ("Same drug class as Torevia (Other antipsychotics), but no indication in common."), indication terms not split words ("Parkinson's disease psychosis", "major depressive disorder (MDD)"; fixes the known `indication_words` issue), no rank or similarity in the text (the CLI line and app header show them). Fact check: hyphenated words part by part. Tighter Gemini prompt tried live: 10 of 10 pass, but it misjudged Latuda as "a distant match" and repeats itself, so `template` stays (`summarize.md`, trial 2). 7 new tests (418). PR #27 review (Grace): `indication_terms` drops FDA boilerplate (accelerated approval, limitations of use) and qualifiers ("who …", "candidates for …", "in combination with …"), checked on all 426 analogs (analogs with such a term 216 → 55; Torevia's unchanged; all 213 Torevia template cards pass the fact check); `_x000D_` in `analogs.csv`'s indication text is a pipeline cleanup to do. 425 tests.
