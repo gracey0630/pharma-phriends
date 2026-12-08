@@ -531,9 +531,8 @@ def test_drugsfda_labels_join_submissions(tmp_path, monkeypatch):
     # the shared s4/s6 label takes its earliest approval; s12 has no approved submission, so its own date
     assert fda.labels("000200") == [("2008-05-01", "http://l/orig.pdf"), ("2010-03-01", "http://l/s4s6.pdf"),
                                     ("2014-02-02", "http://l/s12.pdf")]
-    assert fda.label_before("000200", "2010-03-01") == ("2008-05-01", "http://l/orig.pdf")
-    assert fda.label_before("000200", "2012-01-01") == ("2010-03-01", "http://l/s4s6.pdf")
-    assert fda.label_before("000200", "2008-05-01") is None and fda.labels("000201") == []
+    assert fda.labels_before("000200", "2010-03-01") == [("2008-05-01", "http://l/orig.pdf")]
+    assert fda.labels_before("000200", "2008-05-01") == [] and fda.labels("000201") == []
     assert fda.labels_before("000200", "2012-01-01") == [("2010-03-01", "http://l/s4s6.pdf"),
                                                          ("2008-05-01", "http://l/orig.pdf")]  # newest first
 
@@ -850,3 +849,8 @@ def test_write_report_appends_to_one_run(tmp_path):
                             path=path) == path
     assert list(pd.read_csv(path, dtype=str).analog_id) == ["a", "b"]
     assert list(pd.read_csv(path.with_name(f"{path.stem}-competitors.csv"), dtype=str).name) == ["X", "Y"]
+
+
+def test_application_number_of_an_analog_with_two_applications():
+    assert extract._appl_digits("NDA207103; NDA212436") == "207103"  # Ibrance: capsule, then tablet
+    assert extract._appl_digits("BLA761061") == "761061" and extract._appl_digits("") == ""

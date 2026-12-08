@@ -72,15 +72,15 @@ def cost_row(analog_id, usage):
 
 
 def run(items, analogs, gate, llm, fda=None, source_url=None, existing=frozenset(), generic_entry=None,
-        max_cost=None, cache_dir=None, logs=None, search_cache_dir=None, on_analog=None, progress=None):
+        max_cost=None, cache_dir=None, search_cache_dir=None, on_analog=None, progress=None):
     """Read every queue item; returns (rows to write, report rows). Label fields share one model call per analog.
 
     max_cost: stop before the next analog once the model has cost this much (USD); the items left are reported as
     not read. Each analog's cost is a report row (outcome `cost`), and so is the run's (analog_id `(run)`).
-    logs: a dict that gains the competitor reader's logs, `competitors` (every name) and `searches` (queries and
-    links, never fetched). cache_dir: where label checks are cached; search_cache_dir: where search answers are.
+    cache_dir: where label checks are cached; search_cache_dir: where search answers are.
     on_analog(rows, report, logs): called with each analog's part as soon as it's read (and last with the run's
-    cost row), so the caller can write it then. A reader that raises is reported `failed` and the run goes on;
+    cost row), so the caller can write it then; logs are the competitor reader's, `competitors` (every name) and
+    `searches` (queries and links, never fetched). A reader that raises is reported `failed` and the run goes on;
     llm.QuotaExhausted stops it (the items left are `not read`). progress: called with a line of text as each analog
     starts and after each step of the competitor reader."""
     rows, report = [], []
@@ -136,9 +136,6 @@ def run(items, analogs, gate, llm, fda=None, source_url=None, existing=frozenset
             part.append(cost_row(analog_id, usage[start:]))
         rows += part_rows
         report += part
-        if logs is not None:
-            for k, v in part_logs.items():
-                logs.setdefault(k, []).extend(v)
         if on_analog:
             on_analog(part_rows, part, part_logs)
     if usage is not None:
@@ -240,9 +237,9 @@ def main(argv=None, out=sys.stdout, gate=None, llm=None, fda=None, evidence_path
         report_path = write_report(part, logs=part_logs, path=report_path)
 
     rows, report = run(q, analogs, gate or default_gate(), llm, fda, args.source_url, existing_keys(evidence),
-                       generic, args.max_cost, cfg["paths"]["cache"] / "competitor_labels", None,
-                       cfg["paths"]["cache"] / "competitor_searches", on_analog,
-                       lambda msg: print(f"  {msg}", file=out, flush=True))
+                       generic, max_cost=args.max_cost, cache_dir=cfg["paths"]["cache"] / "competitor_labels",
+                       search_cache_dir=cfg["paths"]["cache"] / "competitor_searches", on_analog=on_analog,
+                       progress=lambda msg: print(f"  {msg}", file=out, flush=True))
     if dry:
         report = mark(report)
         why = "no GEMINI_API_KEY, so the model is FakeLLM" if llm.name == "fake" else "--dry-run"

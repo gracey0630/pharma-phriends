@@ -182,11 +182,6 @@ class DrugsFDA:
         the one in force at launch, the rest are what to step back to when it can't be read."""
         return [x for x in reversed(self.labels(appl)) if x[0] < launch]
 
-    def label_before(self, appl, launch):
-        """(approval date, URL) of the newest label of this application in force before `launch`, or None."""
-        before = self.labels_before(appl, launch)
-        return before[0] if before else None
-
     def brand_approval(self, brand):
         """The earliest ORIG approval among the NDA / BLA applications sold under this brand name, or None."""
         found = [Approval(brand.upper(), a, self.appl_type.get(a, ""), self._ingredient_of.get(a, ""),

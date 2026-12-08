@@ -64,7 +64,9 @@ def _row(analog_id, fld, value, quote, url, source_type, llm, quote_check, notes
 
 
 def _appl_digits(appl):
-    return re.sub(r"\D", "", str(appl))
+    """The first application's number: 'NDA207103; NDA212436' -> '207103' (not the two run together)."""
+    m = re.search(r"\d+", str(appl))
+    return m.group(0) if m else ""
 
 
 # --- label fields ---------------------------------------------------------------------------------------------
