@@ -404,7 +404,7 @@ The sums run over features that both the target and the analog have. A missing f
 
 #### Step 16. Final docs and demo
 
-**Builds:** `analog_finder/README.md` (how to run, contracts, links to component specs), `CLAUDE.md` current state and a log line, committed demo outputs in `data/scenarios/torevia/`.
+**Builds:** `analog_finder/README.md` (how to run, contracts, links to component specs), `docs/status.md` current and a handoff note in `docs/log/`, committed demo outputs in `data/scenarios/torevia/`.
 
 **Done when:** every check in Final verification passes on a fresh clone.
 
