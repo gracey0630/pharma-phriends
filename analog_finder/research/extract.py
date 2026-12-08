@@ -250,8 +250,9 @@ SEARCH_LOG_COLS = ["analog_id", "search", "query", "title", "uri", "note"]
 MAX_LABEL_CHECKS = 30      # paid label checks per analog (decisions.md 2026-12-01; cached ones are free and don't
                            # count); names past it are logged `not checked`
 INDICATION_CHARS = 6_000   # text kept after each "Indications and Usage" heading of a competitor's label
-LABEL_CHECK_VERSION = "2"  # in the label-check cache key: change it when LABEL_CHECK_PROMPT changes
-                           # (2: prior therapy only differs when the label requires it, decisions.md 2026-12-07)
+LABEL_CHECK_VERSION = "3"  # in the label-check cache key: change it when LABEL_CHECK_PROMPT changes
+                           # (2: prior therapy only differs when the label requires it; 3: a narrower patient group
+                           # overlaps, e.g. severe within moderate to severe; decisions.md 2026-12-07)
 COMPETITOR_FIELD = "n_competitors_at_launch"
 
 SEARCH_PROMPTS = (
@@ -311,24 +312,27 @@ LABEL_CHECK_SCHEMA = {
 
 LABEL_CHECK_PROMPT = """Below is the INDICATIONS AND USAGE text of the US label of {competitor}, approved {label_date}.
 
-Does this label indicate {competitor} for the same disease AND the same treatment setting as this indication of
-{brand}?
+Is {competitor} indicated, in this label, for patients of the same disease AND treatment setting as this indication
+of {brand}, so that a prescriber could choose either for at least some of the same patients?
 
 {indication}
 
-Same setting means the same patients and place in treatment: acute vs preventive treatment differ; adults vs
-children only differ. A label indication that is broader covers a narrower one (e.g. "adults with moderate to severe
-plaque psoriasis" covers psoriasis in adults who are candidates for systemic therapy).
+Same setting means the same place in treatment: acute vs preventive treatment differ; adults vs children only
+differ. The patient groups need to overlap, not match: a broader indication counts (e.g. "adults with moderate to
+severe plaque psoriasis" for psoriasis in adults who are candidates for systemic therapy), and so does a narrower
+group within the same disease and setting (e.g. "severe plaque psoriasis" for moderate to severe plaque psoriasis;
+one subtype of the disease).
 
 Prior therapy: an indication that REQUIRES an earlier treatment first (after failure of, failed to respond to or
 lost response to, inadequate response to, previously treated with, refractory to) is a later setting: it doesn't
-cover an indication without that requirement. Wording that only describes or cautions, without requiring an earlier
-treatment (candidates for systemic therapy, when other therapies are medically less appropriate), is NOT a
-requirement, and doesn't make the setting different. An indication without a prior-therapy requirement covers any
+count for an indication without that requirement, though its patients overlap. Wording that only describes or
+cautions, without requiring an earlier treatment (candidates for systemic therapy, when other therapies are medically
+less appropriate), is NOT a requirement, and doesn't make the setting different. An indication without a prior-therapy requirement covers any
 line.
 
 Answer:
-- same: "yes" if one of the label's indications covers the same disease and setting, else "no"
+- same: "yes" if one of the label's indications is for the same disease and setting, with overlapping patients,
+  else "no"
 - quote: the indication sentence that shows it, copied EXACTLY, word for word, from the text below ("" if "no")
 - reason: one short sentence
 {retry}

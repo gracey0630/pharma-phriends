@@ -423,8 +423,16 @@ def test_an_older_readable_label_decides_not_the_unreadable_one(label_pages):
 def test_label_check_prompt_separates_requirements_from_cautions():
     p = extract.LABEL_CHECK_PROMPT
     assert "REQUIRES an earlier treatment" in p and "after failure of" in p
-    assert "medically less appropriate" in p and "NOT a\nrequirement" in p
+    flat = " ".join(p.split())  # line breaks in the prompt don't matter
+    assert "medically less appropriate" in flat and "is NOT a requirement" in flat
     assert "first-line vs\nonly after a prior therapy differ" not in p
+
+
+def test_label_check_prompt_counts_a_narrower_group_that_overlaps():
+    p = extract.LABEL_CHECK_PROMPT
+    assert "need to overlap, not match" in p and '"severe plaque psoriasis" for moderate to severe' in p
+    assert "covers the same disease and setting" not in p  # the old one-way question
+    assert extract.LABEL_CHECK_VERSION == "3"  # old cached answers aren't reused
 
 
 def test_searches_are_saved_and_reused(label_pages, tmp_path):
