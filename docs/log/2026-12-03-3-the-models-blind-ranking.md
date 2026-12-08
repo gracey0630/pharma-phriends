@@ -1,0 +1,5 @@
+# 2026-12-03: the model's blind ranking
+
+Christina, `ch/blind-llm-rank`
+
+`finder/llm_rank.py`: the model gets the target and every candidate as drug information only (no scores, `analog_id` order) and picks its top 10 with reasons; code compares it with the score's ranking (overlap of top 5 / top 10, Spearman, median score rank). `--llm-rank` in the finder CLI, a toggle on Find analogs (off by default, disabled without a key); `llm_rank` in `scoring.yaml`. Side by side only: loop, weights, curve and outputs unchanged (D4 amended, decisions.md 2026-12-03). Spec `llm_rank.md`; plan, user journey, app.md. 18 new tests (429). Live on Torevia (`gemini-4-hydrogen`): same top 6 as the score, but Nuplazid 3rd → 6th and Latuda 5th → 2nd; 4 of the top 5 and 7 of the top 10 agree, Spearman +0.83 (`llm_rank.md`). App panel revised: a collapsed "Second opinion" on pale violet, differences first (one top list only, or 3+ places apart), rows tinted by kind, reasons in full; the "Demo data" badge is orange now (was violet). Next, planned: a model explanation of the biggest disagreements.

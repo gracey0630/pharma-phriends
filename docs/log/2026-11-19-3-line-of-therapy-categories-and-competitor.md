@@ -1,0 +1,5 @@
+# 2026-11-19: line-of-therapy categories and competitor definition
+
+Christina, `ch/lot-categories`; the PR the plan asks for before step 11
+
+settles both open questions (decisions.md 2026-11-19). Line of therapy is `first` / `later` / `any` / `not stated`: `target.py` refuses free text; `score.py` matches categories exactly, reads older free-text values by keywords ("no prior therapy required" is now `any`, was first), and `line_cross_check` checks a category against its quote (for step 11). Seed 8 categories added as 8 `approved=false` rows (6 `any`, Siliq `later`, Ibrance `first`); the approved free-text rows stay in use until they're approved. Competitors: same disease and treatment setting, any class, no generic entry by launch, from Drugs@FDA's full history; not ATC 4. Torevia's count 6 → 5 (Latuda generic in 2023). Ranking and demo outputs unchanged (`use_evidence` off). Shared contracts: approved evidence and `Target` (`line_of_therapy` is a category). 225 tests with step 10 merged in. Needs scikit-learn from `analog_finder/requirements.txt` (PR #9) to run the tests.
