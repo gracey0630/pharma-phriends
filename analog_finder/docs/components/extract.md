@@ -14,7 +14,7 @@ work queue ──► for each analog ──► 3 readers ──► rows (approve
 ```
 
 1. **Queue** (`queue.py`): usable analog × field with no approved value, by tier (Torevia: 5 expected analogs, 32 oral nervous-system, then the rest). Items waiting for review are skipped.
-2. **Run** (`python -m analog_finder.research`): `--limit` analogs (default 5). No key → dry run. **(planned)** `--max-cost USD` stops the run at that cost.
+2. **Run** (`python -m analog_finder.research`): `--limit` analogs (default 5). No key → dry run. `--max-cost USD` stops before the next analog once the run has cost that much; the run's cost is printed and each analog's is in the run report.
 3. **Label reader:** ORIG label → one model call for line of therapy and dosing, each with a quote → quotes checked word for word (one retry).
 4. **Launch-date reader:** EDGAR search or `--source-url` → the model picks an actual launch (date + quote) → forecasts and dates before approval never written.
 5. **Competitor reader (planned):**
@@ -44,8 +44,8 @@ Input:
 
 Output ([Shared contracts](../../../docs/implementation_plan.md#shared-contracts)):
 - evidence rows appended to `analog_evidence.csv`, `approved=false`, with `quote_check` and `notes` filled
-- a run report, `data/raw/research/runs/<timestamp>.csv` (gitignored): one row per queue item tried, with what happened (`written`, `skipped`, or `not written (dry run)`) and why
-- `python -m analog_finder.research [--scenario torevia] [--analogs ID ...] [--fields F ...] [--limit N] [--redo] [--dry-run] [--source-url URL]`
+- a run report, `data/raw/research/runs/<timestamp>.csv` (gitignored): one row per queue item tried, with what happened (`written`, `skipped`, `not written (dry run)`, or `not read` once `--max-cost` is reached) and why; plus one `cost` row per analog (USD, calls, tokens, search queries) and one for the run (`(run)`)
+- `python -m analog_finder.research [--scenario torevia] [--analogs ID ...] [--fields F ...] [--limit N] [--redo] [--dry-run] [--source-url URL] [--max-cost USD]`
 
 Depends on: step 10 (gate and queue); the line-of-therapy categories and the competitor definition (decisions.md 2026-11-19).
 
@@ -81,8 +81,8 @@ Depends on: step 10 (gate and queue); the line-of-therapy categories and the com
 
 Result (2026-11-19, offline, `FakeLLM`): `--analogs latuda_oral` fetches Latuda's ORIG label (`200603s000lbl.pdf`) through the gate; the SEC search is refused until `SEC_USER_AGENT` is set; Drugs@FDA lookups run; nothing written. 29 tests (`tests/test_extract.py`) on a saved label, saved SEC pages and a Drugs@FDA stub. The live run waits for a Gemini key.
 
-## Planned: model and cost (decisions.md 2026-12-01)
-`gemini-4-hydrogen`, thinking set per call (steps 3–5), no `temperature`. `--max-cost USD` adds up each call's actual token cost and stops before the next call at the limit; the run report shows cost per analog.
+## Model and cost (decisions.md 2026-12-01)
+`gemini-4-hydrogen`, no `temperature`, thinking set per call: label fields `low`, launch date `medium`, competitors `high` (plumbing.md). `--max-cost USD` adds up each call's cost from its token use and search queries (prices in `config/llm_prices.yaml`, counted on the safe side) and stops **before the next analog** once the total reaches the cap, so the last analog read can take the run past it (about $0.40 an analog, estimated). It checks between analogs, not calls, so no analog is left half read with its calls paid for. `--max-cost` with a model that has no price is an error. Built 2026-12-06; not yet run live.
 
 ## Open questions
 - ~~Model web search for launch dates~~ Settled 2026-12-01: not in v1; search suggests competitor names only (step 5).

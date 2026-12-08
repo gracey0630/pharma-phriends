@@ -110,7 +110,7 @@ def read_label(analog, gate, llm, fields=("line_of_therapy", "dosing_frequency")
     answer, retry = None, ""
     for _attempt in range(2):
         answer = llm.generate_json(LABEL_PROMPT.format(brand=analog.brand, retry=retry, text=text[:LABEL_CHARS]),
-                                   LABEL_SCHEMA)
+                                   LABEL_SCHEMA, thinking="low")
         checks = {f: verify.quote_check(answer[f"{f}_quote"], text) for f in fields}
         bad = [f for f in fields if checks[f][0] != "verbatim"]
         if not bad:
@@ -215,7 +215,7 @@ def read_launch_date(analog, gate, llm, source_url=None):
     passages = passages[:40]
     listing = "\n\n".join(f"[{i}] {p}" for i, (_, p) in enumerate(passages, 1))
     a = llm.generate_json(LAUNCH_PROMPT.format(brand=analog.brand, approval=analog.approval_date, passages=listing),
-                          LAUNCH_SCHEMA)
+                          LAUNCH_SCHEMA, thinking="medium")
     n = int(a.get("passage") or 0)
     url = passages[n - 1][0] if 1 <= n <= len(passages) else ""
     if a["status"] == FORECAST_MARK:
@@ -265,7 +265,8 @@ short reason it treats the same disease and setting. List every one you know; da
 def read_competitors(analog, llm, fda, generic_entry=None):
     res = Result()
     a = llm.generate_json(COMPETITOR_PROMPT.format(brand=analog.brand, launch=analog.launch_point,
-                                                   indication=analog.indication), COMPETITOR_SCHEMA)
+                                                   indication=analog.indication), COMPETITOR_SCHEMA,
+                          thinking="high")
     kept, dropped = verify.check_competitors(a["competitors"], analog.launch_point, fda, generic_entry,
                                               oral=analog.analog_id.endswith("_oral"))
     own = analog.brand.upper()

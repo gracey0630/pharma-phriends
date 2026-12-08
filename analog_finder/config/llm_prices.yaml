@@ -1,0 +1,17 @@
+# Language-model prices, for the cost of each call (llm.py) and `--max-cost` (python -m analog_finder.research).
+# USD. Token prices per 1M tokens; search per query the model runs. Paid tier, Standard (not Batch / Flex / Priority).
+# Update `checked` and the numbers when Google changes them; a model missing here has no cost, and --max-cost
+# refuses to run with it.
+#
+# Counted on the safe side, so a cap is never under-counted:
+# - output includes thinking tokens (Google bills them as output);
+# - the tool-use prompt (search results fed back to the model) is charged as input, though Google's Cloud page
+#   says grounding input isn't charged;
+# - every search query is charged, though the first 5,000 a month (shared across Gemini 3+ models) are free.
+gemini-4-hydrogen:
+  checked: 2026-12-06
+  source: https://aistudio.google.com/docs/pricing   # redirect from ai.google.dev/gemini-api/docs/pricing
+  input: 1.50
+  output: 7.50
+  cached_input: 0.075
+  search_query: 0.014   # $14 per 1,000 queries; daily cap 1,500 queries

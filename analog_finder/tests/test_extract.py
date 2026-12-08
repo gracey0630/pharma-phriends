@@ -46,7 +46,7 @@ class ScriptedLLM:
     def __init__(self, answers):
         self.answers, self.prompts = {k: list(v) for k, v in answers.items()}, []
 
-    def generate_json(self, prompt, schema):
+    def generate_json(self, prompt, schema, thinking="low"):
         self.prompts.append((schema["title"], prompt))
         return self.answers[schema["title"]].pop(0)
 
@@ -452,3 +452,52 @@ def test_cli_appends_rows(tmp_path, monkeypatch):
 def test_source_url_needs_one_analog():
     with pytest.raises(SystemExit):
         cli.main(["--source-url", "https://x"], gate=None, llm=FakeLLM())
+
+
+# --- cost cap (--max-cost) ----------------------------------------------------------------------------------
+
+def _labels_run(tmp_path, monkeypatch, argv, llm):
+    path = _own_evidence(tmp_path, monkeypatch)
+    url = "https://www.accessdata.fda.gov/drugsatfda_docs/label/2010/label.pdf"
+    monkeypatch.setattr(extract, "orig_label_url", lambda appl: url)
+    monkeypatch.setattr(cli, "write_report", lambda report, out_dir=None: tmp_path / "report.csv")
+    import io as _io
+    out = _io.StringIO()
+    rows, report = cli.main(argv, out=out, gate=FakeGate(tmp_path, {url: ("label.txt", LABEL_TEXT)}), llm=llm,
+                            evidence_path=path)
+    return report, out.getvalue()
+
+
+def test_max_cost_stops_before_the_next_analog(tmp_path, monkeypatch):
+    llm = FakeLLM({"label_read": GOOD_LABEL}, cost_per_call=0.30)
+    report, out = _labels_run(tmp_path, monkeypatch, ["--analogs", "latuda_oral", "rexulti_oral", "vraylar_oral",
+                                                      "--fields", "dosing_frequency", "--max-cost", "0.5"], llm)
+    read = [r[0] for r in report if r[2] == "not written (dry run)"]
+    stopped = [r for r in report if r[2] == "not read"]
+    assert len(read) == 2 and len(stopped) == 1 and stopped[0][3] == "--max-cost reached"  # 0.30, 0.60 >= 0.5, stop
+    assert len(llm.calls) == 2
+    costs = {r[0]: r[3] for r in report if r[2] == "cost"}
+    assert costs[read[0]] == "0.3000 USD" and costs["(run)"] == "0.6000 USD" and stopped[0][0] not in costs
+    assert "Run cost: 0.6000 USD (cap 0.50 USD)" in out
+
+
+def test_run_cost_printed_without_a_cap(tmp_path, monkeypatch):
+    report, out = _labels_run(tmp_path, monkeypatch, ["--analogs", "latuda_oral", "--fields", "dosing_frequency"],
+                              FakeLLM({"label_read": GOOD_LABEL}))
+    assert "Run cost: 0.0000 USD" in out and report[-1][:3] == ["(run)", "", "cost"]
+
+
+def test_max_cost_needs_a_priced_model(tmp_path, monkeypatch):
+    class Unpriced(FakeLLM):
+        name = "gemini:unknown-model"
+    with pytest.raises(SystemExit):
+        _labels_run(tmp_path, monkeypatch, ["--analogs", "latuda_oral", "--max-cost", "1"], Unpriced())
+    with pytest.raises(SystemExit):
+        cli.main(["--analogs", "latuda_oral", "--max-cost", "0"], llm=FakeLLM())
+
+
+def test_readers_set_thinking_levels(label_gate):
+    gate, _ = label_gate
+    llm = FakeLLM({"label_read": GOOD_LABEL})
+    extract.read_label(ANALOG, gate, llm)
+    assert llm.thinking == ["low"]

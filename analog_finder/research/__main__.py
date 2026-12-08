@@ -2,10 +2,11 @@
 evidence rows to data/reference/analog_evidence.csv for review.
 
 Usage: python -m analog_finder.research [--scenario torevia] [--analogs ID ...] [--fields F ...] [--limit N]
-                                        [--redo] [--dry-run] [--source-url URL]
+                                        [--redo] [--dry-run] [--source-url URL] [--max-cost USD]
 
 Without GEMINI_API_KEY the model is FakeLLM, so nothing is written (a dry run). A run report goes to
-data/raw/research/runs/<timestamp>.csv.
+data/raw/research/runs/<timestamp>.csv, with each analog's cost and the run's. --max-cost stops before the next analog
+once the run has cost that much (one analog can go past it).
 
 Spec: analog_finder/docs/components/extract.md
 """
@@ -51,10 +52,35 @@ def existing_keys(evidence):
     return set(zip(evidence.analog_id, evidence.field, evidence.value, evidence.quote))
 
 
-def run(items, analogs, gate, llm, fda=None, source_url=None, existing=frozenset(), generic_entry=None):
-    """Read every queue item; returns (rows to write, report rows). Label fields share one model call per analog."""
+def spent(llm):
+    """USD the model has cost so far (0 for a stand-in without usage records)."""
+    return getattr(llm, "cost", 0) or 0
+
+
+def cost_row(analog_id, usage):
+    """A run-report row with the cost and use of these calls."""
+    usd = sum(u.cost_usd or 0 for u in usage)
+    tokens = sum(u.input_tokens + u.cached_tokens + u.tool_tokens for u in usage)
+    out = sum(u.output_tokens + u.thinking_tokens for u in usage)
+    queries = sum(u.search_queries for u in usage)
+    return [analog_id, "", "cost", f"{usd:.4f} USD",
+            f"{len(usage)} calls, {tokens} tokens in, {out} out (incl. thinking), {queries} search queries"]
+
+
+def run(items, analogs, gate, llm, fda=None, source_url=None, existing=frozenset(), generic_entry=None,
+        max_cost=None):
+    """Read every queue item; returns (rows to write, report rows). Label fields share one model call per analog.
+
+    max_cost: stop before the next analog once the model has cost this much (USD); the items left are reported as
+    not read. Each analog's cost is a report row (outcome `cost`), and so is the run's (analog_id `(run)`)."""
     rows, report = [], []
+    usage = getattr(llm, "usage", None)
     for analog_id, group in items.groupby("analog_id", sort=False):
+        if max_cost is not None and spent(llm) >= max_cost:
+            report += [[analog_id, f, "not read", "--max-cost reached", f"{spent(llm):.4f} of {max_cost} USD spent"]
+                       for f in group.field]
+            continue
+        start = len(usage) if usage is not None else 0
         a, fields = analogs[analog_id], list(group.field)
         results = []
         label = [f for f in fields if f in LABEL_FIELDS]
@@ -73,6 +99,10 @@ def run(items, analogs, gate, llm, fda=None, source_url=None, existing=frozenset
                 rows.append(r)
                 report.append([analog_id, r["field"], "written", r["quote_check"], r["notes"]])
             report += [[analog_id, f, "skipped", why, detail] for f, why, detail in res.skipped]
+        if usage is not None:
+            report.append(cost_row(analog_id, usage[start:]))
+    if usage is not None:
+        report.append(cost_row("(run)", usage))
     return rows, report
 
 
@@ -96,9 +126,13 @@ def main(argv=None, out=sys.stdout, gate=None, llm=None, fda=None, evidence_path
     ap.add_argument("--redo", action="store_true", help="also read items already waiting for review")
     ap.add_argument("--dry-run", action="store_true", help="print the rows, write nothing")
     ap.add_argument("--source-url", help="launch date from this page (one analog; an approved source)")
+    ap.add_argument("--max-cost", type=float, metavar="USD",
+                    help="stop before the next analog once the run has cost this much (prices: config/llm_prices.yaml)")
     args = ap.parse_args(argv)
     if args.source_url and (not args.analogs or len(args.analogs) != 1):
         ap.error("--source-url needs exactly one --analogs")
+    if args.max_cost is not None and args.max_cost <= 0:
+        ap.error("--max-cost must be more than 0")
 
     cfg = io.load_config(args.scenario)
     evidence_path = evidence_path or cfg["paths"]["reference"] / "analog_evidence.csv"
@@ -115,6 +149,8 @@ def main(argv=None, out=sys.stdout, gate=None, llm=None, fda=None, evidence_path
         return [], []
 
     llm = llm or llm_mod.get_llm()
+    if args.max_cost is not None and llm.name != "fake" and not getattr(llm, "priced", False):
+        ap.error(f"--max-cost: no price for {llm.name} in analog_finder/config/llm_prices.yaml")
     dry = args.dry_run or llm.name == "fake"
     tables = io.load_tables(cfg["paths"]["processed"], ["analogs", "analog_features"])
     evidence = io.load_evidence(cfg["paths"]["reference"])
@@ -126,7 +162,7 @@ def main(argv=None, out=sys.stdout, gate=None, llm=None, fda=None, evidence_path
         fda = fda or verify.DrugsFDA()
         generic = verify.GenericEntry(tables["analogs"], fda, verify.MedicaidGenerics())
     rows, report = run(q, analogs, gate or default_gate(), llm, fda, args.source_url, existing_keys(evidence),
-                       generic)
+                       generic, args.max_cost)
 
     if dry:
         report = [[a, f, "not written (dry run)" if o == "written" else o, why, d] for a, f, o, why, d in report]
@@ -140,6 +176,10 @@ def main(argv=None, out=sys.stdout, gate=None, llm=None, fda=None, evidence_path
         extract.append_rows(rows, evidence_path)
         print(f"Appended {len(rows)} row(s) to {evidence_path} (approved=false). Review them, then run "
               "`python -m pipeline.labels --check`.", file=out)
+    if hasattr(llm, "usage"):
+        cap = f" (cap {args.max_cost:.2f} USD)" if args.max_cost is not None else ""
+        price = "" if getattr(llm, "priced", False) or llm.name == "fake" else ", no price in llm_prices.yaml"
+        print(f"Run cost: {spent(llm):.4f} USD{cap}{price}", file=out)
     print(f"Run report: {write_report(report)}", file=out)
     return rows, report
 
