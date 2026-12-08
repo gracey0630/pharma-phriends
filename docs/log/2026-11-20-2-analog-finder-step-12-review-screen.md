@@ -1,0 +1,5 @@
+# 2026-11-20: Analog Finder step 12, review screen
+
+Joshua, `jm/step-12-review-screen`
+
+`research/review.py` (`load`, `to_review`, `decide`) and the Streamlit app, `app/Home.py` (counts) and `app/pages/1_Review.py` (one form per waiting row: approve, edit value / quote, or reject with a reason); spec `review.md`; decisions.md 2026-11-20. `approved` gains `rejected`: never used, kept out of `analogs.csv` (`pipeline/build.py`), counted apart in `analog_features` and `checks.md` (`pipeline/features.py`, `checks.py`), and back to `todo` in the queue. A partial quote, a launch date or a competitor count needs the reviewer's "checked against the source" tick, recorded in `notes`. Saves re-read the file, refuse a row that changed since the page loaded, and keep every other line byte for byte. streamlit 1.67.0 pinned. 21 new tests (276), including the pages run headless (`streamlit.testing`). Checked on the real file: 4 rows waiting (the seed launch dates), 35 approved. No data changed; `pipeline/` outputs unchanged until a row is rejected. Shared contracts: evidence row (`approved` values, `approved_at` format) and a new review-decision row.
