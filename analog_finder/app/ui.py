@@ -59,6 +59,18 @@ a:focus-visible, button:focus-visible {{ outline: 2px solid var(--af-accent); ou
 .af-num {{ text-align: right; }}
 .af-off {{ color: var(--af-muted); }}
 
+/* Characteristics and their data: each similarity feature with the data its value came from. */
+.af-chars td {{ vertical-align: top; }}
+.af-chars .af-src {{ font-size: 0.84rem; line-height: 1.4; }}
+.af-chars .af-src a {{ color: var(--af-accent); text-decoration: none; }}
+.af-chars .af-src a:hover {{ text-decoration: underline; text-underline-offset: 2px; }}
+.af-chars .af-src-detail {{ display: block; color: var(--af-muted); font-size: 0.78rem; }}
+.af-chars details summary {{ cursor: pointer; color: var(--af-accent); font-size: 0.78rem; }}
+.af-chars blockquote {{ margin: 0.3rem 0 0; padding: 0.4rem 0.6rem; border-left: 2px solid var(--af-line);
+  font-family: "IBM Plex Serif", Georgia, serif; font-size: 0.86rem; line-height: 1.5; }}
+.af-chars .af-bar {{ display: inline-block; width: 3.5rem; vertical-align: middle; margin-right: 0.35rem; }}
+.af-chars .af-waiting {{ color: var(--af-amber); }}
+
 /* Alike / different lists on a candidate card. */
 .stHtml ul.af-pointlist {{ margin: 0.15rem 0 0; padding-left: 1.1rem; line-height: 1.45; }}
 .af-pointlist li {{ margin: 0.15rem 0; }}
@@ -164,6 +176,35 @@ def score_bars(breakdown, labels, unscored=()):
     st.html(f'<div class="af-bars">{"".join(cells)}</div>')
 
 
+def characteristics(rows, target_name):
+    """The similarity characteristics as a table (state.characteristics): the target's value, the analog's, how it
+    scored, and the data the analog's value comes from, with its quote when it's a label read."""
+    def cap(x):
+        return x[:1].upper() + x[1:]
+    body = []
+    for r in rows:
+        if r["score"] is None:
+            scored = f'<span class="af-off">{"not counted" if r.get("note") else "not scored"}</span>'
+        else:
+            pct = max(0.0, min(1.0, r["score"])) * 100
+            scored = (f'<span class="af-bar"><span style="width:{pct:.0f}%"></span></span>'
+                      f'{r["score"]:.2f} <span class="af-off">× {r["weight"]:g}</span>')
+        url = review.link(r["url"])
+        src = f'<a href="{esc(url)}" target="_blank" rel="noopener">{esc(r["source"])}</a>' if url else esc(r["source"])
+        detail = esc(r["detail"])
+        if r["status"] == "waiting":
+            detail = f'<span class="af-waiting">{detail}</span>'
+        quote = (f'<details><summary>Quote</summary><blockquote>{esc(r["quote"])}</blockquote></details>'
+                 if r["quote"] else "")
+        analog = esc(r["analog"]) if r["analog"] != "none" else '<span class="af-off">none</span>'
+        body.append(f'<tr><td>{esc(cap(r["label"]))}</td><td>{esc(r["target"]) or "<span class=af-off>none</span>"}'
+                    f"</td><td>{analog}</td><td>{scored}</td>"
+                    f'<td class="af-src">{src}<span class="af-src-detail">{detail}</span>{quote}</td></tr>')
+    st.html('<table class="af-table af-chars"><tr><th>Characteristic</th>'
+            f"<th>{esc(target_name)}</th><th>This analog</th><th>Score × weight</th><th>Data</th></tr>"
+            f'{"".join(body)}</table>')
+
+
 def points(label, items, small=False):
     """A short bulleted list, with a small label above it when one is given; small: muted secondary text."""
     if items:
@@ -198,13 +239,13 @@ def share(value, bounded=False):
     return f"{'≤ ' if bounded else ''}{value:.2f}"
 
 
-# --- the model's second opinion (llm_rank.md) ---------------------------------------------------------------------
+# --- the AI's second opinion (llm_rank.md); on screen: "AI" for the model, "recommender" for the score ---------------------------------------------------------------------
 
 # kind -> (symbol, row class, words); each row carries its symbol and words too, so color is never the only signal
-SO_KINDS = {"moved down": ("▼", "af-so-moved", "model ranks it lower"),
-            "moved up": ("▲", "af-so-moved", "model ranks it higher"),
-            "model only": ("+", "af-so-model", "model's pick only"),
-            "score only": ("−", "af-so-score", "score's pick only"),
+SO_KINDS = {"moved down": ("▼", "af-so-moved", "AI ranks it lower"),
+            "moved up": ("▲", "af-so-moved", "AI ranks it higher"),
+            "model only": ("+", "af-so-model", "AI's pick only"),
+            "score only": ("−", "af-so-score", "recommender's pick only"),
             "agrees": ("", "", "")}
 
 
@@ -222,18 +263,18 @@ def second_opinion(table, names, n):
            '<div class="af-label">No differences: both top lists hold the same analogs, within 2 places</div>']
     for r in differ.itertuples(index=False):
         sym, cls, words = SO_KINDS[r.kind]
-        model = f"model {_rank(r.model_rank)}" if r.kind != "score only" else "not picked"
-        reason = esc(r.reason) if r.reason else f'<span class="af-muted">Not in the model\'s top {n}.</span>'
+        model = f"AI {_rank(r.model_rank)}" if r.kind != "score only" else "AI: not picked"
+        reason = esc(r.reason) if r.reason else f'<span class="af-muted">Not in the AI\'s top {n}.</span>'
         out.append(f'<div class="af-so-row {cls}"><span class="af-so-sym" aria-hidden="true">{sym}</span>'
                    f'<span class="af-so-name">{esc(names.get(r.analog_id, r.analog_id))}'
                    f'<span class="af-so-kind">{words}</span></span>'
-                   f'<span class="af-so-ranks">score {_rank(r.score_rank)} → {model}</span><span>{reason}</span></div>')
+                   f'<span class="af-so-ranks">recommender {_rank(r.score_rank)} → {model}</span><span>{reason}</span></div>')
     agree = rows[rows.kind == "agrees"].sort_values("score_rank")
     if len(agree):
         out.append('<p class="af-so-agree"><span class="af-label" style="display:inline">Agrees on&nbsp;</span> '
                    + " · ".join(f"{esc(names.get(a, a))} <span class=\"af-muted\">{_rank(s)} / {_rank(m)}</span>"
                                 for a, s, m in zip(agree.analog_id, agree.score_rank, agree.model_rank))
-                   + ' <span class="af-muted">(score / model)</span></p>')
+                   + ' <span class="af-muted">(recommender / AI)</span></p>')
     body = "".join(
         f'<tr class="{SO_KINDS[r.kind][1]}"><td>{SO_KINDS[r.kind][0]}</td>'
         f"<td>{esc(names.get(r.analog_id, r.analog_id))}</td><td class=\"af-num\">{_rank(r.score_rank)}</td>"
@@ -241,7 +282,7 @@ def second_opinion(table, names, n):
         f"<td>{esc(r.reason)}</td></tr>"
         for r in rows.itertuples(index=False))
     out.append(f'<details class="af-so-all"><summary>Full side-by-side table ({len(rows)} rows)</summary>'
-               '<table class="af-table"><tr><th></th><th>Analog</th><th class="af-num">Score</th>'
-               '<th class="af-num">Model</th><th class="af-num">Similarity</th><th>Model\'s reason</th></tr>'
+               '<table class="af-table"><tr><th></th><th>Analog</th><th class="af-num">Recommender</th>'
+               '<th class="af-num">AI</th><th class="af-num">Similarity</th><th>AI\'s reason</th></tr>'
                f"{body}</table></details>")
     return "".join(out)

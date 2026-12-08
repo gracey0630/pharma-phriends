@@ -64,15 +64,20 @@ if "review_flash" in st.session_state:  # set by the last decision; shown before
 
 # --- filters ----------------------------------------------------------------------------------------------------
 bar = st.columns([2.1, 1.7, 1.3], vertical_alignment="bottom")
+st.session_state.setdefault("show", "waiting")  # a default here, not in the widget: Find analogs may set "all"
 show = bar[0].segmented_control(
-    "Show", list(SHOW), key="show", required=True, default="waiting",
+    "Show", list(SHOW), key="show", required=True,
     format_func=lambda s: f"{SHOW[s]} {len(ev) if s == 'all' else counts[s]}")
 fields = bar[1].multiselect("Fields", list(review.FIELD_LABELS), format_func=review.FIELD_LABELS.get, key="fields",
                             placeholder="All fields")
 analog = bar[2].text_input("Analog", key="analog", placeholder="Search, e.g. latuda")
-first = st.toggle(f"{target_name}'s analogs first", key="scenario_first", disabled=show != "waiting",
-                  help=f"Puts {target_name}'s expected analogs first, then its therapeutic area, then the rest "
-                       "(the agent's work queue order). Off: analog A to Z.")
+if state.role() == "reviewer":  # a label reviewer isn't told which drug is being forecast
+    first = st.toggle("Priority reads first", key="scenario_first", disabled=show != "waiting",
+                      help="The agent's work queue order: the most needed analogs first. Off: analog A to Z.")
+else:
+    first = st.toggle(f"{target_name}'s analogs first", key="scenario_first", disabled=show != "waiting",
+                      help=f"Puts {target_name}'s expected analogs first, then its therapeutic area, then the rest "
+                           "(the agent's work queue order). Off: analog A to Z.")
 
 if show == "waiting":
     order = {}
@@ -80,7 +85,7 @@ if show == "waiting":
         try:
             order = queue_order(name)
         except Exception as e:  # a scenario that can't build a queue shouldn't hide the rows
-            st.warning(f"Couldn't order by {target_name}'s work queue: {e}")
+            st.warning(f"Couldn't order by the work queue: {e}")
     rows = review.to_review(ev, order)
 else:
     rows = ev if show == "all" else ev[ev.status == show]

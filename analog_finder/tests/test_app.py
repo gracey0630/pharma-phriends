@@ -183,8 +183,68 @@ def test_finder_blind_ranking_toggle(run_app, team_evidence, monkeypatch):
     assert at.expander[0].label == "Second opinion (preview): agrees on 5 of the top 5 and 5 of the top 10"
     # #1 and #5 swap (4 places: moved), #2 and #4 are 2 apart (agree), the score's #6-#10 aren't the model's
     html = " ".join(h.proto.body for h in at.get("html"))
-    assert "model #5" in html                                                     # on the top card
+    assert "AI #5" in html and "recommender #1" in html                           # on the top card; AI, recommender
     assert html.count('class="af-so-row af-so-moved"') == 2 and html.count('class="af-so-row af-so-score"') == 5
     assert "Agrees on" in html
     assert html.rindex("af-so-row af-so-moved") < html.index("af-so-row af-so-score")  # ranking order: model's picks first
     assert at.toggle(key="llm_rank_on").label == "Show second opinion"
+
+
+# --- roles and the data behind the similarity (decisions.md 2026-12-08) -------------------------------------------
+
+def landing(team_evidence, tmp_path, **session):
+    """Home.py as `streamlit run` opens it: no page chosen."""
+    from streamlit.testing.v1 import AppTest
+    at = AppTest.from_file(str(ROOT / "analog_finder" / "app" / "Home.py"), default_timeout=120)
+    at.session_state["data_mode"] = "demo"
+    at.session_state["evidence_path"] = str(team_evidence)
+    at.session_state["scenario_out"] = str(tmp_path / "scenarios_out")
+    for k, v in session.items():
+        at.session_state[k] = v
+    return at.run()
+
+
+def test_forecaster_lands_on_the_similarity_ranking(team_evidence, tmp_path, monkeypatch):
+    monkeypatch.setenv("ANALOG_FINDER_ROLE", "forecaster")
+    at = landing(team_evidence, tmp_path)
+    assert not at.exception and at.title[0].value == "Find analogs"
+
+
+def test_label_reviewer_sees_only_the_review_page(team_evidence, tmp_path, monkeypatch):
+    monkeypatch.setenv("ANALOG_FINDER_ROLE", "reviewer")
+    at = landing(team_evidence, tmp_path)
+    assert not at.exception and at.title[0].value == "Review label reads"
+    assert not at.sidebar.selectbox                                                 # no scenario to pick
+    text = " ".join([h.proto.body for h in at.get("html")] + [t.label for t in at.toggle]
+                    + [str(x.value) for x in at.markdown] + [str(x.value) for x in at.caption])
+    assert "Torevia" not in text                                                    # the forecast drug isn't shown
+    for page in ["views/finder.py", "views/curve.py", "views/overview.py", "views/backtest.py"]:
+        with pytest.raises(ValueError, match="Could not find a navigation page"):  # not registered for a reviewer
+            at.switch_page(page)
+
+
+def test_an_unknown_role_gets_the_smaller_view(monkeypatch):
+    from analog_finder.app import state
+    monkeypatch.setenv("ANALOG_FINDER_ROLE", "admin")
+    assert state.role() == "reviewer"
+    monkeypatch.setenv("ANALOG_FINDER_ROLE", " Forecaster ")
+    assert state.role() == "forecaster"
+
+
+def test_each_characteristic_shows_its_data(run_app, team_evidence):
+    at = run_app("views/finder.py", team_evidence)
+    assert not at.exception
+    assert any(e.label == "Characteristics and their data" for e in at.expander)
+    html = " ".join(h.proto.body for h in at.get("html"))
+    assert "FDA&#x27;s novel drug approvals list" in html or "FDA's novel drug approvals list" in html
+    assert "NLM RxClass, WHO ATC level 4" in html
+    assert "Label read from the original FDA label" in html
+    assert "Not counted yet" in " ".join(c.value for c in at.caption)               # use_evidence is off
+
+
+def test_check_reads_opens_the_review_page_on_that_analog(run_app, team_evidence):
+    at = run_app("views/finder.py", team_evidence)
+    first = shown(at)[0]
+    at.button(key=f"reads-{first}").click().run()
+    assert not at.exception and at.title[0].value == "Review label reads"
+    assert at.text_input(key="analog").value and at.session_state["show"] == "all"
