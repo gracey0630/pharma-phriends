@@ -699,9 +699,24 @@ def test_loaders_read_short_older_rows(tmp_path):
 
 # --- CLI ----------------------------------------------------------------------------------------------------
 
-def test_cli_with_fake_model_writes_nothing(tmp_path, monkeypatch):
+def _own_evidence(tmp_path, monkeypatch):
+    """Point the scenario's reference folder at tmp_path, so the queue, the duplicate check and the approved
+    evidence read the test's file, not the team's data/reference/analog_evidence.csv (whose rows change with
+    every agent run and review)."""
+    from analog_finder import io
+    real = io.load_config
+
+    def load_config(*args, **kwargs):
+        cfg = real(*args, **kwargs)
+        return {**cfg, "paths": {**cfg["paths"], "reference": tmp_path}}
+    monkeypatch.setattr(io, "load_config", load_config)
     path = tmp_path / "analog_evidence.csv"
     path.write_bytes(OLD.encode())
+    return path
+
+
+def test_cli_with_fake_model_writes_nothing(tmp_path, monkeypatch):
+    path = _own_evidence(tmp_path, monkeypatch)
     monkeypatch.setattr(cli, "write_report", lambda report, out_dir=None, logs=None, path=None: tmp_path / "report.csv")
     monkeypatch.setattr(extract, "orig_label_url", lambda appl: "")
     import io as _io
@@ -712,8 +727,7 @@ def test_cli_with_fake_model_writes_nothing(tmp_path, monkeypatch):
 
 
 def test_cli_appends_rows(tmp_path, monkeypatch):
-    path = tmp_path / "analog_evidence.csv"
-    path.write_bytes(OLD.encode())
+    path = _own_evidence(tmp_path, monkeypatch)
     url = "https://www.accessdata.fda.gov/drugsatfda_docs/label/2010/200603s000lbl.pdf"
     monkeypatch.setattr(extract, "orig_label_url", lambda appl: url)
     monkeypatch.setattr(cli, "write_report", lambda report, out_dir=None, logs=None, path=None: tmp_path / "report.csv")
@@ -735,8 +749,7 @@ def test_source_url_needs_one_analog():
 # --- cost cap (--max-cost) ----------------------------------------------------------------------------------
 
 def _labels_run(tmp_path, monkeypatch, argv, llm):
-    path = tmp_path / "analog_evidence.csv"
-    path.write_bytes(OLD.encode())
+    path = _own_evidence(tmp_path, monkeypatch)
     url = "https://www.accessdata.fda.gov/drugsatfda_docs/label/2010/label.pdf"
     monkeypatch.setattr(extract, "orig_label_url", lambda appl: url)
     monkeypatch.setattr(cli, "write_report", lambda report, out_dir=None, logs=None, path=None: tmp_path / "report.csv")
@@ -814,10 +827,8 @@ def _three_analogs(tmp_path, monkeypatch, llm):
 
 
 @pytest.fixture
-def evidence_file(tmp_path):
-    path = tmp_path / "analog_evidence.csv"
-    path.write_bytes(OLD.encode())
-    return path
+def evidence_file(tmp_path, monkeypatch):
+    return _own_evidence(tmp_path, monkeypatch)  # not the team's file, whose rows change with every run
 
 
 def test_each_analog_is_written_as_soon_as_it_is_read_and_a_failure_doesnt_stop_the_run(
