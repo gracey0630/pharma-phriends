@@ -224,7 +224,13 @@ def read_launch_date(analog, gate, llm, source_url=None):
     if a["status"] != "launched" or not re.fullmatch(r"\d{4}-\d{2}(-\d{2})?", str(a["date"])) or not url:
         res.skipped.append(("launch_date", "no launch statement found", f"{len(passages)} passages"))
         return res
+    if a["date"] < analog.approval_date[:len(a["date"])]:
+        res.skipped.append(("launch_date", "date is before the FDA approval (not written)",
+                            f"{a['date']} vs {analog.approval_date}; {url}: {a['quote']}"))
+        return res
     status, note = verify.quote_check(a["quote"], texts[url])
+    if a["date"][:4] not in a["quote"]:
+        note = "; ".join(x for x in (note, "the quote doesn't state the year, check the source") if x)
     source_type = "SEC filing" if "sec.gov" in url else "company release"
     res.rows.append(_row(analog.analog_id, "launch_date", a["date"], a["quote"].strip(), url, source_type, llm,
                          status, note))
@@ -247,7 +253,8 @@ A competitor is a BRANDED NOVEL drug (a new molecular entity NDA or a new biolog
 FDA approved for the SAME disease and treatment setting as {brand}'s first indication, before {launch}. Same
 setting means e.g. acute vs preventive migraine are different. Leave out biosimilars, withdrawn drugs and drugs
 whose generic was available by {launch}. Don't use drug class to decide: drugs of other classes for the same
-disease count, drugs of the same class for other diseases don't.
+disease count, drugs of the same class for other diseases don't. Long-acting injectables and daily oral drugs are
+different settings, so leave out long-acting injectables if {brand} is oral.
 
 {brand}'s first indication: {indication}
 
@@ -259,12 +266,14 @@ def read_competitors(analog, llm, fda, generic_entry=None):
     res = Result()
     a = llm.generate_json(COMPETITOR_PROMPT.format(brand=analog.brand, launch=analog.launch_point,
                                                    indication=analog.indication), COMPETITOR_SCHEMA)
-    kept, dropped = verify.check_competitors(a["competitors"], analog.launch_point, fda, generic_entry)
+    kept, dropped = verify.check_competitors(a["competitors"], analog.launch_point, fda, generic_entry,
+                                              oral=analog.analog_id.endswith("_oral"))
     own = analog.brand.upper()
     kept = [k for k in kept if k.brand != own]
     listed = ", ".join(f"{k.brand.title()} ({k.approval_date})" for k in kept) or "none"
     quote = f"[derived, verify each date] approved for the same indication before launch: {listed}"
     notes = "; ".join([f"proposed by the model, approval dates from Drugs@FDA; launch point {analog.launch_point}"] +
+                      [f"check {k.brand.title()}: {k.note}" for k in kept if k.note] +
                       [f"dropped {b}: {why}" for b, why in dropped])
     url = DAF_OVERVIEW.format(_appl_digits(analog.orig_application))
     res.rows.append(_row(analog.analog_id, "n_competitors_at_launch", len(kept), quote, url,

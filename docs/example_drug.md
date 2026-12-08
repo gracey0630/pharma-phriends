@@ -7,7 +7,7 @@
 
 ## Summary
 
-A once-daily oral antipsychotic for adults with schizophrenia, launching in January 2027 as the 7th branded novel antipsychotic. Chosen because it has the cleanest analog set in our data:
+A once-daily oral antipsychotic for adults with schizophrenia, launching in January 2027 as the 8th branded novel antipsychotic since 2010. Chosen because it has the cleanest analog set in our data:
 
 - **5 usable analogs in the same market:** Latuda, Rexulti, Vraylar, Caplyta, Lybalvi (all oral, schizophrenia).
 - **High Medicaid volume** (peak 34k–206k TRx a quarter), so the Bass fits are trustworthy: all five have R² ≈ 0.99 and none is weak. Low volume is the main cause of weak fits (`volume_vs_shape`).
@@ -40,10 +40,10 @@ Fields follow the `target_drug` table ([data_model.md](data_model.md#scenario-an
 | `route_group` | oral |
 | `dosage_form` | Tablet, 15 mg |
 | `line_of_therapy` | Any: the label ("treatment of schizophrenia in adults"), like the analogs' original labels, sets no prior-therapy requirement. In practice it is second line, after at least one generic antipsychotic: Medicaid preferred-drug lists usually require a generic first, and that step is already in the analogs' Medicaid curves. The practice line is kept in `target_patient_definition`, so the target and analogs are compared on the same (label) basis |
-| `entry_order` | 7th branded novel antipsychotic, after Latuda (2010), Rexulti (2015), Vraylar (2015), Caplyta (2019), Lybalvi (2021), Cobenfy (2024) |
+| `entry_order` | 8th branded option at launch: 1 + the 7 competitors at launch (Fanapt, Rexulti, Vraylar, Caplyta, Lybalvi, Cobenfy, Bysanti; Latuda went generic in 2023). Defined as 1 + # competitors at launch (decisions.md 2026-12-01) |
 | `first_definition` | Not first in class, for the indication or at this line |
 | `expected_n_entrants` | 8–10 |
-| `n_competitors_at_launch` | 5 branded novel schizophrenia drugs without generic entry by launch: Rexulti, Vraylar, Caplyta, Lybalvi, Cobenfy (Latuda went generic in 2023; definition in decisions.md 2026-11-19). Generics are the standard of care |
+| `n_competitors_at_launch` | 7 branded novel oral schizophrenia drugs without generic entry by launch: Fanapt (its approved generics aren't dispensed), Rexulti, Vraylar, Caplyta, Lybalvi, Cobenfy, Bysanti (approved 2026-02-20; not in our pool, which ends in 2025). Latuda went generic in 2023; Aristada is a long-acting injectable, another setting (definition in decisions.md 2026-11-19, amended 2026-11-30). Generics are the standard of care |
 | `efficacy_safety_vs_soc` | Similar efficacy; less weight gain and fewer metabolic effects; low risk of movement disorders (EPS) |
 | `dosing_frequency` | Once daily, no titration |
 | `days_supply` | 30 |
@@ -76,8 +76,8 @@ M = eligible patients × peak brand share (user journey step 3).
 |---|---|---|
 | Prevalence | 0.25–0.64% of US adults, about 0.65–1.7 million | NIMH; confirm the current page and the adult population used |
 | Diagnosed, treated, switch candidates | To source | Literature / CDC; needs ranges |
-| Order of entry / eventual entrants | 7th of 8–10 | Profile above |
-| Peak brand share (Zipf) | ~5% at α = 1 (3% at α = 1.5, 8% at α = 0.5), for 7th of 9 entrants | Computed; α range to agree |
+| Order of entry / eventual entrants | 8th of 8–10 | Profile above |
+| Peak brand share (Zipf) | ~4.4% at α = 1 (2.3% at α = 1.5, 7.5% at α = 0.5), for 8th of 9 entrants | Computed; α range to agree |
 
 Decide whether the Zipf share applies to all treated patients or only the branded segment, since generics hold most of the volume.
 

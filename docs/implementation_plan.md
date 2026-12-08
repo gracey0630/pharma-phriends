@@ -33,7 +33,7 @@ The team agreed to every proposal for D1–D8. These are now the rules the code 
 | D1 | Hard filters | Hard filters run before the embedding step. They're agreed rules and keep unusable curves out of the top 5. |
 | D2 | Which flags exclude | Reuse the `checks.md` funnel (the 261 usable analogs), which already excludes generic entry and late launch. No new exclusion rule. Label expansion and multi-route are warnings only. Revisit once approval letters are read. |
 | D3 | Shortlist and approval | Top 5 shown, confirmed one at a time. A rejection fetches the next-ranked candidate. The forecaster can stop at 3–5 confirmed. |
-| D4 | Language model's role | v1: the model writes summaries only, no re-rank. Ranking stays deterministic and testable. `rerank.py` is a pass-through for a later re-rank. |
+| D4 | Language model's role | v1: the model writes summaries only, no re-rank. Ranking stays deterministic and testable. `rerank.py` is a pass-through for a later re-rank. *Amended 2026-12-03:* the model may also give a blind ranking (drug information only, no scores), shown side by side with the score's when the forecaster turns it on; it never changes the ranking used (`finder/llm_rank.py`, decisions.md). |
 | D5 | Curve weights | Weight = similarity score, normalized over the confirmed analogs. The forecaster can override a weight with a reason. |
 | D6 | Similarity | Hybrid score: RxBERT text similarity on a profile text, plus one score per structured feature, combined with weights users can set. *Amended 2026-11-18:* the text embedder is TF-IDF (step 9: RxBERT didn't beat it by the margin; `embedder` in `scoring.yaml`, decisions.md). |
 | D7 | Feature preferences | Preferences are the weights in that combination. Defaults sit in `config/scoring.yaml`; any scenario can override them. ATC class and area get low defaults (EDA: class medians don't beat the overall median). |
@@ -62,6 +62,7 @@ analog_finder/
 │   ├── embed.py              profile text → vector (TF-IDF and RxBERT, swappable)
 │   ├── score.py              hybrid similarity + per-feature breakdown
 │   ├── rerank.py             pass-through placeholder for a later re-rank (D4)
+│   ├── llm_rank.py           the model's blind ranking, side by side with the score's (D4, amended)
 │   ├── loop.py               NEW: candidate queue, confirm / reject / next, decision log
 │   ├── curve.py              weights + weighted uptake curve + band + Bass table
 │   ├── summarize.py          one summary card per candidate
@@ -74,11 +75,16 @@ analog_finder/
 │   ├── verify.py             is the quote verbatim on the source page?
 │   └── __main__.py           python -m analog_finder.research ...
 │
-├── app/                      Streamlit, one file per page
-│   ├── Home.py               streamlit run analog_finder/app/Home.py
-│   └── pages/
-│       ├── 1_Review.py       Stage 1 review screen
-│       └── 2_Finder.py       finder + confirm loop + curve
+├── app/                      Streamlit, one file per page (spec and design system: docs/components/app.md)
+│   ├── Home.py               streamlit run analog_finder/app/Home.py (sidebar + navigation)
+│   ├── state.py              what pages read and write; the finder session
+│   ├── ui.py                 shared styles and components
+│   ├── demo.py               demo data: sample reads + a sandbox under data/cache/
+│   └── views/                the pages (not pages/: see app.md)
+│       ├── overview.py       where the forecast stands
+│       ├── review.py         Stage 1 review screen
+│       ├── finder.py         confirm loop with summary cards
+│       └── curve.py          weighted curve, weights, Bass fits
 ├── evaluate.py               leave-one-out holdout
 ├── tests/                    pytest, no network
 └── docs/components/          one short spec per component (template in Working agreements)
@@ -323,7 +329,7 @@ The sums run over features that both the target and the analog have. A missing f
 
 **Depends on:** the line-of-therapy category change, as its own PR before this step (done, decisions.md 2026-11-19): line of therapy stored as `first` / `later` / `any` / `not stated`, returned by the agent with its quote and approved by the reviewer; `score.py` matches on the category and keeps its keyword reader as a cross-check (`score.line_cross_check`, for this step's checks). The seed 8 values are categorized as unapproved rows.
 
-**Competitor definition** (settled, decisions.md 2026-11-19): branded novel drugs (NME NDA or new BLA, any class or route) approved for the same disease and treatment setting as the analog's first indication, before its launch, with no generic entry by then; biosimilars and withdrawn drugs excluded; counted from Drugs@FDA's full history, not the pool. Not by ATC 4.
+**Competitor definition** (settled, decisions.md 2026-11-19): branded novel drugs (NME NDA or new BLA, any class or route) approved for the same disease and treatment setting as the analog's first indication, before its launch, with no generic entry by then; biosimilars and withdrawn drugs excluded; counted from Drugs@FDA's full history, not the pool. Not by ATC 4. Generic entry = a generic dispensed, not only approved; long-acting injectables and daily orals are different settings (decisions.md 2026-11-30).
 
 **Questions to settle:**
 
@@ -337,7 +343,7 @@ The sums run over features that both the target and the analog have. A missing f
 
 **Goal:** a person approves, edits or rejects each value before anything uses it.
 
-**Builds:** `app/Home.py`, `app/pages/1_Review.py`.
+**Builds:** `app/Home.py`, `app/views/review.py` (was `app/pages/1_Review.py`; moved 2026-12-02, app.md).
 
 **Input:** unapproved evidence rows. **Output:** the same rows updated with `approved=true`, `approved_by`, `approved_at`, or `approved=rejected` (decisions.md 2026-11-20; answers in `analog_finder/docs/components/review.md`).
 
@@ -371,7 +377,7 @@ The sums run over features that both the target and the analog have. A missing f
 
 **Goal:** the forecaster runs the D3 loop and sees the D5 curve in the browser.
 
-**Builds:** `app/pages/2_Finder.py`, using `loop.py`, `summarize.py` and `curve.py` unchanged.
+**Builds:** `app/views/finder.py` and `app/views/curve.py` (the curve got its own page), using `loop.py`, `summarize.py` and `curve.py` unchanged; answers in `analog_finder/docs/components/app.md`.
 
 **Questions to settle:**
 
@@ -422,7 +428,7 @@ These are the handoffs between modules, and changing one breaks the step downstr
 | Source gate | `research/sources.py` → extract, verify | `Gate.check(url, field=None, analog_id=None) -> Source` (raises `SourceRefused`), `.allowed`, `.filter(urls, field, analog_id) -> (kept, dropped)`, `.fetch(url, field, analog_id=) -> Fetched(url, final_url, path, content_type, redirects)` |
 | Work queue | `research/queue.py` → extract, review | `priority` (1 expected analog, 2 same area, 3 other usable), `tier`, `analog_id`, `drug_name`, `application_number`, `orig_application`, `field`, `sources`, `status` (todo / pending_review); one row per (analog, field) with no approved value |
 | Evidence row | `research/` → `analog_evidence.csv` | existing columns from `pipeline/build.py`, plus `quote`, `source_url`, `source_type`, `quote_check` (verbatim / partial / not_checked), `extracted_by` (`agent:<model>` / seed / human), `approved` (`true` / `false` = waiting / `rejected`, step 12), `approved_by`, `approved_at` (local time to the second, e.g. `2026-11-20T14:05:09`), `notes` (the agent's checks for the reviewer: line-of-therapy cross-check, unreadable dosing, dropped competitors, how far a partial quote matched; then the reviewer's edits, source checks and reject reasons). Older rows have no value in the new columns (short rows; loaders read them as blank) |
-| Review decision | `research/review.py` → app page 1, `analog_evidence.csv` | `load(path)` → every row + `row`, `status` (waiting / approved / rejected), `fingerprint`; `to_review(ev, order)`; `decide(path, row, seen, 'approve' / 'reject', reviewer, value=, quote=, checked=, reason=, note=)` rewrites that one row (raises `ReviewError`, file unchanged); approved and rejected rows are never changed |
+| Review decision | `research/review.py` → app review page, `analog_evidence.csv` | `load(path)` → every row + `row`, `status` (waiting / approved / rejected), `fingerprint`; `to_review(ev, order)`; `decide(path, row, seen, 'approve' / 'reject', reviewer, value=, quote=, checked=, reason=, note=)` rewrites that one row (raises `ReviewError`, file unchanged); approved and rejected rows are never changed |
 | LLM | `llm.py` → extract, summarize | `.generate_json(prompt, schema) -> dict`, `.name`; the schema's `title` names the prompt type; `FakeLLM` returns fixed fixtures by that title (a schema skeleton when there is none); `LLMError` when an answer lacks the schema's required keys |
 
 ## Evaluation

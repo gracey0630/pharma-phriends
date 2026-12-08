@@ -124,7 +124,7 @@ def main(argv=None, out=sys.stdout, gate=None, llm=None, fda=None, evidence_path
     generic = None
     if "n_competitors_at_launch" in set(q.field):
         fda = fda or verify.DrugsFDA()
-        generic = verify.GenericEntry(tables["analogs"], fda)
+        generic = verify.GenericEntry(tables["analogs"], fda, verify.MedicaidGenerics())
     rows, report = run(q, analogs, gate or default_gate(), llm, fda, args.source_url, existing_keys(evidence),
                        generic)
 

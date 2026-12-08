@@ -1,6 +1,6 @@
 """Review of the Label Research Agent's rows (step 12): approve, edit or reject each unapproved evidence row.
 
-Used by the app's review page (analog_finder/app/pages/1_Review.py); plain code, so it's tested without a browser.
+Used by the app's review page (analog_finder/app/views/review.py); plain code, so it's tested without a browser.
 
   load(path)            every row of analog_evidence.csv, with its row number, review status and a fingerprint
   to_review(ev, order)  the rows waiting for review, in review order

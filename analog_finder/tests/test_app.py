@@ -1,0 +1,190 @@
+"""The app (steps 12-14): every page runs headless on temp copies of the team's files, and the finder and curve pages
+do what the CLI does. Offline; uses data/processed/ and the Torevia scenario, like the CLI. Review page: test_review.py.
+"""
+import shutil
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+from analog_finder.app import demo
+
+ROOT = Path(__file__).resolve().parents[2]
+EVIDENCE = ROOT / "data" / "reference" / "analog_evidence.csv"
+COMMITTED = ROOT / "data" / "scenarios" / "torevia"
+
+
+@pytest.fixture
+def team_evidence(tmp_path):
+    d = tmp_path / "reference"
+    d.mkdir()
+    return Path(shutil.copyfile(EVIDENCE, d / "analog_evidence.csv"))
+
+
+def shown(at):
+    """The candidates the finder page shows to decide, in rank order."""
+    return [b.key.removeprefix("confirm-") for b in at.button if str(b.key).startswith("confirm-")]
+
+
+def test_every_page_runs(run_app, team_evidence):
+    for page, title in [("views/overview.py", "Torevia launch analogs"), ("views/review.py", "Review label reads"),
+                        ("views/finder.py", "Find analogs"), ("views/curve.py", "Uptake curve"),
+                        ("views/backtest.py", "Backtest")]:
+        at = run_app(page, team_evidence)
+        assert not at.exception, page
+        assert at.title[0].value == title
+
+
+def test_finder_shows_the_top_5_and_a_rejection_brings_the_next(run_app, team_evidence, tmp_path):
+    at = run_app("views/finder.py", team_evidence, reviewer="Grace")
+    first = shown(at)
+    assert len(first) == 5
+    at.selectbox(key=f"reason-{first[2]}").set_value("indication")
+    at.button(key=f"reject-{first[2]}").click().run()
+    assert not at.exception and not at.error
+    now = shown(at)
+    assert len(now) == 5 and first[2] not in now and len(set(now) - set(first)) == 1   # the 6th-ranked comes in
+    cards = {c["analog_id"]: c for c in at.session_state["cards"].values()}         # step 13's cards, one each
+    assert set(now) <= set(cards) and {cards[a]["generated_by"] for a in now} == {"template"}
+    log = pd.read_csv(tmp_path / "scenarios_out" / "torevia" / "analog_recommendations.csv", dtype=str)
+    r = log[log.analog_id == first[2]].iloc[-1]
+    assert (r.decision, r.decided_by, r.reason) == ("rejected", "Grace", "indication")
+
+
+def test_finder_decisions_need_a_name(run_app, team_evidence):
+    at = run_app("views/finder.py", team_evidence)
+    assert at.button(key=f"confirm-{shown(at)[0]}").disabled
+
+
+def test_curve_needs_three_confirmed(run_app, team_evidence):
+    at = run_app("views/curve.py", team_evidence)
+    assert not at.exception
+    assert "Confirm at least 3 analogs" in at.info[0].value
+
+
+def test_confirm_three_then_the_curve_is_saved(run_app, team_evidence, tmp_path):
+    at = run_app("views/finder.py", team_evidence, reviewer="Grace")
+    picked = shown(at)[:3]
+    for a in picked:
+        at.button(key=f"confirm-{a}").click().run()
+        assert not at.error
+    at.switch_page("views/curve.py").run()
+    assert not at.exception
+    out = tmp_path / "scenarios_out" / "torevia"
+    w = pd.read_csv(out / "analog_weights.csv")
+    assert list(w.analog_id) == picked and w.weight.sum() == pytest.approx(1)
+    assert len(pd.read_csv(out / "uptake_curve.csv")) == 21                          # Q0-Q20
+
+
+def test_app_resumes_the_cli_session_and_gets_the_same_curve(run_app, team_evidence, tmp_path):
+    """Seeded with the committed demo outputs (made by the CLI), the curve page builds the same weights and curve, so
+    viewing it rewrites nothing."""
+    out = tmp_path / "scenarios_out" / "torevia"
+    shutil.copytree(COMMITTED, out)
+    before = {f.name: f.read_bytes() for f in out.glob("*.csv")}
+    at = run_app("views/curve.py", team_evidence)
+    assert not at.exception
+    assert {h.value for h in at.subheader} >= {"At a glance", "Weights", "Bass fits"}
+    assert {f.name: f.read_bytes() for f in out.glob("*.csv")} == before
+
+
+def test_curve_page_shows_the_typical_drug_and_offers_the_memo(run_app, team_evidence, tmp_path):
+    shutil.copytree(COMMITTED, tmp_path / "scenarios_out" / "torevia")
+    at = run_app("views/curve.py", team_evidence)
+    assert not at.exception
+    assert any("Typical" in h.body for h in at.get("html")) and "typical drug" in at.caption[0].value
+    labels = [b.proto.label for b in at.get("download_button")]
+    assert "Memo (PDF)" in labels
+
+
+def test_memo_from_the_committed_torevia_session(team_evidence, tmp_path):
+    """state.memo_inputs gathers the session the curve page shows; the PDF names the analogs, the rejection and the
+    typical drug. (Streamlit's bare mode: session state works outside a running app.)"""
+    import io as stdio
+
+    import streamlit as st
+    from pypdf import PdfReader
+
+    from analog_finder import memo
+    from analog_finder.app import state
+    shutil.copytree(COMMITTED, tmp_path / "scenarios_out" / "torevia")
+    keys = {"data_mode": "demo", "evidence_path": str(team_evidence), "scenario_out": str(tmp_path / "scenarios_out"),
+            "reviewer": "Grace"}
+    try:
+        st.session_state.update(keys)
+        fd = state.finder("torevia")
+        q = state.queue(fd, "torevia")
+        w, u, _, upper = state.build_curve(fd, q.confirmed, {})
+        m = state.memo_inputs(fd, q, w, u, upper)
+        text = " ".join(p.extract_text() for p in PdfReader(stdio.BytesIO(memo.build_pdf(m))).pages)
+    finally:
+        for k in list(st.session_state.keys()):
+            del st.session_state[k]
+    assert list(m.confirmed.drug_name) == ["Rexulti", "Vraylar", "Caplyta", "Latuda", "Lybalvi"]
+    assert m.confirmed.weight.sum() == pytest.approx(1) and m.upper_bound == ["Caplyta", "Lybalvi"]
+    assert ("Prepared by Grace" in text and "Nuplazid" in text and "Parkinson" in text and "Typical drug" in text
+            and "N05AX Other antipsychotics" in text and "N05AX N05AX" not in text)
+    assert not any(f for f in (tmp_path / "scenarios_out").rglob("*.pdf"))     # nothing written
+
+
+def test_backtest_page_defaults_to_caplyta_and_matches_the_cli(run_app, team_evidence):
+    from analog_finder import backtest, io
+    at = run_app("views/backtest.py", team_evidence)
+    assert not at.exception
+    assert at.selectbox(key="backtest_analog").value == "caplyta_oral"
+    cfg = io.load_config("torevia")
+    b = backtest.run("caplyta_oral", io.load_tables(cfg["paths"]["processed"]), cfg)
+    metrics = {m.label: m.value for m in at.metric}
+    assert metrics["Finder's gap, Q0–Q12"] == f"{b.error_finder:.3f}"
+    assert metrics["Typical drug's gap"] == f"{b.error_typical:.3f}"
+
+
+def test_backtest_page_runs_the_full_backtest_on_request(run_app, team_evidence, monkeypatch):
+    from analog_finder import evaluate
+    fake = pd.DataFrame({"analog_id": ["caplyta_oral", "latuda_oral", "x_oral"],
+                         "error_tfidf_hybrid": [0.09, 0.13, 0.30], "error_all_analog_median": [0.19, 0.22, 0.10]})
+    monkeypatch.setattr(evaluate, "run", lambda *a, **k: fake)
+    at = run_app("views/backtest.py", team_evidence)
+    at.button(key="run-evaluation").click().run()
+    assert not at.exception
+    metrics = {m.label: m.value for m in at.metric}
+    assert metrics["Finder closer on"] == "67%" and metrics["Typical drug, median gap"] == "0.190"
+
+
+def test_demo_sandbox_copies_and_never_writes_the_team_files(tmp_path, team_evidence):
+    original = team_evidence.read_bytes()
+    sample = pd.read_csv(demo.ROWS, dtype=str, keep_default_na=False)
+    copy = demo.evidence_copy(team_evidence, sandbox=tmp_path / "sandbox")
+    rows = pd.read_csv(copy, dtype=str, keep_default_na=False)
+    assert len(rows) == len(pd.read_csv(team_evidence)) + len(sample)
+    assert demo.evidence_copy(team_evidence, sandbox=tmp_path / "sandbox") == copy   # made once, then kept
+    assert len(pd.read_csv(copy)) == len(rows)
+    assert team_evidence.read_bytes() == original
+    assert set(sample.approved) == {"false"} and set(sample.extracted_by) == {"agent:fake"}
+    root = demo.scenarios_dir(COMMITTED.parent, "torevia", sandbox=tmp_path / "sandbox")
+    assert sorted(f.name for f in (root / "torevia").glob("*.csv")) == sorted(f.name for f in COMMITTED.glob("*.csv"))
+    demo.reset(tmp_path / "sandbox")
+    assert not (tmp_path / "sandbox").exists()
+
+
+def test_finder_blind_ranking_toggle(run_app, team_evidence, monkeypatch):
+    """Off by default and disabled without a key; on, the model's picks show next to the score's, which still decide."""
+    from analog_finder.app import state
+    monkeypatch.setattr(state, "env", lambda name, default=None: None)
+    at = run_app("views/finder.py", team_evidence)
+    toggle = at.toggle(key="llm_rank_on")
+    assert toggle.disabled and not toggle.value and "GEMINI_API_KEY" in toggle.help
+    top5 = shown(at)
+
+    answer = {"ranking": [{"analog_id": a, "reason": "Same disease."} for a in reversed(top5)]}
+    at = run_app("views/finder.py", team_evidence, rank_llm_fixtures={"blind_ranking": answer}, llm_rank_on=True)
+    assert not at.exception and not at.warning
+    assert shown(at) == top5                                                     # the score's order decides
+    assert at.expander[0].label == "Second opinion (preview): agrees on 5 of the top 5 and 5 of the top 10"
+    # #1 and #5 swap (4 places: moved), #2 and #4 are 2 apart (agree), the score's #6-#10 aren't the model's
+    html = " ".join(h.proto.body for h in at.get("html"))
+    assert "model #5" in html                                                     # on the top card
+    assert html.count('class="af-so-row af-so-moved"') == 2 and html.count('class="af-so-row af-so-score"') == 5
+    assert "Agrees on" in html
+    assert html.rindex("af-so-row af-so-moved") < html.index("af-so-row af-so-score")  # ranking order: model's picks first
+    assert at.toggle(key="llm_rank_on").label == "Show second opinion"

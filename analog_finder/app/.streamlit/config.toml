@@ -1,0 +1,106 @@
+# Analog Finder theme. Streamlit reads this file because it sits next to the entry script (Home.py), whatever
+# folder the app is started from. Design system: analog_finder/docs/components/app.md.
+
+[server]
+enableStaticServing = true  # serves analog_finder/app/static/ (the IBM Plex fonts) at app/static/
+
+[browser]
+gatherUsageStats = false
+
+[client]
+toolbarMode = "minimal"
+
+[theme]
+base = "light"
+# Ground and ink: a near-white page, cool-tinted panels, blue-green ink. One accent (Rx teal) for actions,
+# selection and the weighted curve; the state colours below only where they carry meaning.
+primaryColor = "#0B6E80"
+backgroundColor = "#FBFCFC"
+secondaryBackgroundColor = "#EEF2F3"
+textColor = "#17262B"
+linkColor = "#0B6E80"
+linkUnderline = false
+borderColor = "#D3DCDF"
+dataframeBorderColor = "#E1E7E9"
+dataframeHeaderBackgroundColor = "#F3F6F7"
+dataframeHeaderTextColor = "#3F5257"
+showWidgetBorder = true
+codeTextColor = "#17262B"
+codeBackgroundColor = "#EEF2F3"
+
+# State colours: approved / verbatim (green), waiting / partial (amber), rejected (red), not checked (gray).
+greenColor = "#1E7A4C"
+orangeColor = "#A35A08"
+yellowColor = "#A35A08"
+redColor = "#B42318"
+blueColor = "#0B6E80"
+violetColor = "#5B4C9A"
+grayColor = "#5B6B70"
+
+# Type: IBM Plex Sans for everything, Plex Serif only for quotes from source documents, Plex Mono for codes and
+# identifiers. Fixed scale, ratio about 1.2.
+font = "IBM Plex Sans, sans-serif"
+headingFont = "IBM Plex Sans, sans-serif"
+codeFont = "IBM Plex Mono, monospace"
+codeFontSize = "0.85rem"
+baseFontSize = 15
+baseFontWeight = 400
+headingFontSizes = ["1.625rem", "1.3rem", "1.1rem", "1rem", "0.933rem", "0.867rem"]
+headingFontWeights = [600, 600, 600, 600, 600, 600]
+metricValueFontSize = "1.5rem"
+metricValueFontWeight = 600
+baseRadius = "6px"
+buttonRadius = "6px"
+paddingTop = "2.25rem"
+chartCategoricalColors = ["#0B6E80", "#B25E09", "#5B4C9A", "#1E7A4C", "#B42318", "#5B6B70"]
+
+[theme.sidebar]
+# The shell: a deep label-ink rail for navigation and session settings.
+backgroundColor = "#12313A"
+secondaryBackgroundColor = "#1A3F4A"
+textColor = "#DCE7EA"
+primaryColor = "#7CC7D6"
+linkColor = "#9ED6E2"
+borderColor = "#2D5866"
+codeTextColor = "#DCE7EA"
+codeBackgroundColor = "#1A3F4A"
+grayColor = "#9FB4BA"
+greenColor = "#7FD1A6"
+orangeColor = "#F0B46C"
+redColor = "#F29A92"
+
+[[theme.fontFaces]]
+family = "IBM Plex Sans"
+url = "app/static/fonts/IBMPlexSans.woff2"
+weight = "100 700"
+style = "normal"
+
+[[theme.fontFaces]]
+family = "IBM Plex Sans"
+url = "app/static/fonts/IBMPlexSans-Italic.woff2"
+weight = "100 700"
+style = "italic"
+
+[[theme.fontFaces]]
+family = "IBM Plex Serif"
+url = "app/static/fonts/IBMPlexSerif.woff2"
+weight = "400"
+style = "normal"
+
+[[theme.fontFaces]]
+family = "IBM Plex Serif"
+url = "app/static/fonts/IBMPlexSerif-Italic.woff2"
+weight = "400"
+style = "italic"
+
+[[theme.fontFaces]]
+family = "IBM Plex Mono"
+url = "app/static/fonts/IBMPlexMono-400.woff2"
+weight = "400"
+style = "normal"
+
+[[theme.fontFaces]]
+family = "IBM Plex Mono"
+url = "app/static/fonts/IBMPlexMono-500.woff2"
+weight = "500"
+style = "normal"
