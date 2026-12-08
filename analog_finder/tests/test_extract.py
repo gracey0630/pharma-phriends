@@ -263,6 +263,116 @@ def test_competitor_row_counts_what_code_confirmed():
     assert "first indication: ZEPRA is indicated" in llm.calls[0][1] and "2011-01-01" in llm.calls[0][1]
 
 
+class StubMedicaid:
+    def __init__(self, first, listed=()):
+        self.first, self.listed = first, set(listed) | set(first)
+
+    def first_quarter(self, applications):
+        q = [self.first[a] for a in applications if a in self.first]
+        return min(q, default=None), any(a in self.listed for a in applications)
+
+
+class GenericFDA:
+    def __init__(self, anda="2016-11-28"):
+        self.anda = anda
+
+    def andas(self, ingredient):
+        return ["A1"] if self.anda else []
+
+    def first_anda(self, ingredient):
+        return self.anda
+
+
+NO_POOL = pd.DataFrame({"brand name": [], "generic / exclusivity date": []})
+FANAPT = verify.Approval("FANAPT", "022192", "NDA", "ILOPERIDONE", "2009-05-06", ("TYPE 1",), ("TABLET;ORAL",))
+
+
+@pytest.mark.parametrize("anda, first, listed, want", [
+    ("2016-11-28", {"NDA022192": "2010Q1"}, ["ANDAA1"], (None, "ANDA approved 2016-11-28, no generic dispensed (SDUD)")),
+    ("2016-11-28", {"ANDAA1": "2018Q2"}, [], ("2018-04-01", "first generic dispensed (SDUD)")),
+    ("2016-11-28", {"ANDAA1": "2016Q4"}, [], ("2016-11-28", "first generic dispensed (SDUD)")),
+    ("2016-11-28", {"ANDAA1": "2010Q1"}, [], ("2016-11-28", "first generic dispensed (SDUD)")),  # NDC mismatch (Gleevec)
+    ("2016-11-28", {"NDA022192": "2010Q1"}, [], ("2016-11-28", "first ANDA approval (proxy; no generic NDC listed)")),
+    ("2016-11-28", {}, ["ANDAA1"], ("2016-11-28", "first ANDA approval (proxy; brand not dispensed in SDUD)")),
+    ("2005-01-01", {"ANDAA1": "2010Q1"}, [], ("2005-01-01", "first ANDA approval (proxy; before SDUD starts)")),
+    (None, {}, [], (None, "no ANDA approved")),
+])
+def test_generic_entry_of_older_brands(anda, first, listed, want):
+    assert verify.GenericEntry(NO_POOL, GenericFDA(anda), StubMedicaid(first, listed))(FANAPT) == want
+
+
+def test_medicaid_generics_first_quarter(monkeypatch):
+    ndc = pd.DataFrame({"PRODUCTNDC": ["0378-0630", "0378-0631"], "APPLICATIONNUMBER": ["ANDA1", "ANDA2"]})
+    nat = pd.DataFrame({"ndc9": ["003780630"] * 2, "year": ["2019", "2018"], "quarter": ["1", "3"]})
+    monkeypatch.setattr(verify.fda_tables, "load_tables", lambda: {"ndc": ndc})
+    monkeypatch.setattr(verify.sdud, "load_national", lambda: nat)
+    m = verify.MedicaidGenerics()
+    assert m.first_quarter(["ANDA1", "ANDA2"]) == ("2018Q3", True)
+    assert m.first_quarter(["ANDA2"]) == (None, True) and m.first_quarter(["ANDA9"]) == (None, False)
+
+
+def test_medicaid_generics_without_sdud_files(monkeypatch, tmp_path):
+    """No SDUD download on this machine: a clear message, not pandas' 'No objects to concatenate'."""
+    monkeypatch.setattr(verify.fda_tables, "load_tables", lambda: {"ndc": pd.DataFrame(
+        {"PRODUCTNDC": ["0378-0630"], "APPLICATIONNUMBER": ["ANDA1"]})})
+    monkeypatch.setattr(verify.sdud, "SDUD", tmp_path)
+    monkeypatch.setattr(verify.sdud, "load_national", lambda: pd.concat([]))
+    with pytest.raises(FileNotFoundError, match="pipeline.build"):
+        verify.MedicaidGenerics().first_quarter(["ANDA1"])
+
+
+@pytest.mark.parametrize("classes, want", [
+    (("TYPE 1",), True), (("TYPE 1/4",), True), (("EFFICACY", "TYPE 1"), True), (("TYPE 10",), False),
+    (("TYPE 3",), False), (("TYPE 5",), False), (("TYPE 2/4",), False), ((), None), (("UNKNOWN",), None), (("",), None)])
+def test_is_novel(classes, want):
+    assert verify.is_novel(classes) is want
+
+
+ER_IM = "SUSPENSION, EXTENDED RELEASE;INTRAMUSCULAR"
+
+
+def test_is_long_acting():
+    assert verify.is_long_acting([ER_IM]) and verify.is_long_acting(["SOLUTION, EXTENDED RELEASE;SUBCUTANEOUS"])
+    for forms in ([], ["TABLET, EXTENDED RELEASE;ORAL"], ["SOLUTION;SUBCUTANEOUS"], ["TABLET;ORAL", ER_IM]):
+        assert not verify.is_long_acting(forms)
+
+
+def test_competitors_must_be_novel_and_in_the_same_setting():
+    made = {"NOVEL": (("TYPE 1/4",), ("TABLET;ORAL",)), "REFORM": (("TYPE 3",), ("TABLET;ORAL",)),
+            "DEPOT": (("TYPE 1",), (ER_IM,)), "OLD": (("UNKNOWN",), ("TABLET;ORAL",))}
+
+    class FDA(GenericFDA):
+        def brand_approval(self, brand):
+            b = brand.upper()
+            return verify.Approval(b, "1", "NDA", "X", "2009-01-01", *made[b])
+
+    proposed = [{"brand": b} for b in made]
+    none = lambda a: (None, "ANDA approved 2010-05-05, no generic dispensed (SDUD)")  # noqa: E731
+    kept, dropped = verify.check_competitors(proposed, "2012-01-01", FDA(), none, oral=True)
+    assert [k.brand for k in kept] == ["NOVEL", "OLD"]
+    assert dict(dropped) == {"REFORM": "not a novel drug (Drugs@FDA TYPE 3)",
+                             "DEPOT": "long-acting injectable; the analog is oral"}
+    assert kept[0].note == "ANDA approved 2010-05-05, no generic dispensed (SDUD)"
+    assert kept[1].note.startswith("submission class unknown")
+    kept, _ = verify.check_competitors(proposed, "2012-01-01", FDA(), none)  # a self-injected analog
+    assert [k.brand for k in kept] == ["DEPOT", "NOVEL", "OLD"]
+    llm = FakeLLM({"competitors": {"competitors": proposed}})
+    (row,) = extract.read_competitors(ANALOG, llm, FDA(), none).rows
+    assert row["value"] == "2" and "check Old: submission class unknown" in row["notes"] and "dropped DEPOT" in row["notes"]
+
+
+@pytest.mark.parametrize("value, rows", [("2010-09", 0), ("2010-10-27", 0), ("2010-10", 1), ("2010-10-28", 1)])
+def test_launch_date_before_approval_is_not_written(tmp_path, monkeypatch, value, rows):
+    monkeypatch.setattr(extract, "edgar_urls", lambda a, g: [FILING])
+    gate = FakeGate(tmp_path, {FILING: ("f.html", FILING_HTML)})
+    llm = FakeLLM({"launch_date": {"status": "launched", "date": value, "passage": 1,
+                                   "quote": "Zepra was launched in the US in February 2011"}})
+    res = extract.read_launch_date(ANALOG, gate, llm)
+    assert len(res.rows) == rows and (rows or "before the FDA approval" in res.skipped[0][1])
+    if rows:  # the year isn't in the quote: noted for the reviewer, not blocked
+        assert "doesn't state the year" in res.rows[0]["notes"]
+
+
 # --- writing ------------------------------------------------------------------------------------------------
 
 OLD = ("analog_id,field,value,quote,source_url,source_type,extracted_by,extracted_at,approved,approved_by\r\n"
@@ -297,9 +407,24 @@ def test_loaders_read_short_older_rows(tmp_path):
 
 # --- CLI ----------------------------------------------------------------------------------------------------
 
-def test_cli_with_fake_model_writes_nothing(tmp_path, monkeypatch):
+def _own_evidence(tmp_path, monkeypatch):
+    """Point the scenario's reference folder at tmp_path, so the queue, the duplicate check and the approved
+    evidence read the test's file, not the team's data/reference/analog_evidence.csv (whose rows change with
+    every agent run and review)."""
+    from analog_finder import io
+    real = io.load_config
+
+    def load_config(*args, **kwargs):
+        cfg = real(*args, **kwargs)
+        return {**cfg, "paths": {**cfg["paths"], "reference": tmp_path}}
+    monkeypatch.setattr(io, "load_config", load_config)
     path = tmp_path / "analog_evidence.csv"
     path.write_bytes(OLD.encode())
+    return path
+
+
+def test_cli_with_fake_model_writes_nothing(tmp_path, monkeypatch):
+    path = _own_evidence(tmp_path, monkeypatch)
     monkeypatch.setattr(cli, "write_report", lambda report, out_dir=None: tmp_path / "report.csv")
     monkeypatch.setattr(extract, "orig_label_url", lambda appl: "")
     import io as _io
@@ -310,8 +435,7 @@ def test_cli_with_fake_model_writes_nothing(tmp_path, monkeypatch):
 
 
 def test_cli_appends_rows(tmp_path, monkeypatch):
-    path = tmp_path / "analog_evidence.csv"
-    path.write_bytes(OLD.encode())
+    path = _own_evidence(tmp_path, monkeypatch)
     url = "https://www.accessdata.fda.gov/drugsatfda_docs/label/2010/200603s000lbl.pdf"
     monkeypatch.setattr(extract, "orig_label_url", lambda appl: url)
     monkeypatch.setattr(cli, "write_report", lambda report, out_dir=None: tmp_path / "report.csv")

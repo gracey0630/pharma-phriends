@@ -1,6 +1,5 @@
 """Review (step 12): decisions written to a copy of the evidence file, and the app pages run headless. Offline."""
 from datetime import datetime
-from pathlib import Path
 
 import pandas as pd
 import pytest
@@ -8,8 +7,6 @@ import pytest
 from analog_finder import io
 from analog_finder.research import queue, review
 
-ROOT = Path(__file__).resolve().parents[2]
-APP = ROOT / "analog_finder" / "app"
 NOW = datetime(2026, 11, 20, 14, 5, 9)
 LABEL = "https://www.accessdata.fda.gov/drugsatfda_docs/label/2010/200603s000lbl.pdf"
 
@@ -230,40 +227,47 @@ def test_spreadsheet_approval_still_counts(evfile):
     assert io.load_approved_evidence(evfile.parent).loc["latuda_oral", "line_of_therapy"] == "any"
 
 
-# --- the app, headless -------------------------------------------------------------------------------------------
+# --- the review page, headless (other pages: test_app.py) ------------------------------------------------------
 
-def app(evfile, page, **state):
-    from streamlit.testing.v1 import AppTest
-    at = AppTest.from_file(str(page), default_timeout=30)
-    at.session_state["evidence_path"] = str(evfile)
-    for k, v in state.items():
-        at.session_state[k] = v
+def open_row(run_app, evfile, analog, field, **session):
+    """The review page filtered down to one waiting row, so its form is the one shown."""
+    at = run_app("views/review.py", evfile, **session)
+    at.text_input(key="analog").set_value(analog)
+    at.multiselect(key="fields").set_value([field])
     return at.run()
 
 
-def test_home_shows_the_counts(evfile):
-    at = app(evfile, APP / "Home.py")
+def test_review_page_lists_the_waiting_rows(run_app, evfile):
+    at = run_app("views/review.py", evfile)
     assert not at.exception
-    assert [m.value for m in at.metric] == ["4", "1", "0"]
+    assert len(at.dataframe[0].value) == 4                                         # the 4 waiting rows
+    assert len(at.get("form")) == 1                                                # one row open at a time
 
 
-def test_review_page_approves_a_row(evfile):
-    at = app(evfile, APP / "pages" / "1_Review.py", reviewer="Joshua", scenario="")
-    assert not at.exception
-    assert len(at.get("form")) == 4                                               # the 4 waiting rows
+def test_review_page_approves_a_row(run_app, evfile):
+    at = open_row(run_app, evfile, "latuda", "line_of_therapy", reviewer="Joshua")
     row = rec(evfile, "latuda_oral", "line_of_therapy")["row"]
     at.button(key=f"approve-{row}").click().run()
     assert not at.exception and not at.error
-    assert rec(evfile, "latuda_oral", "line_of_therapy")["approved_by"] == "Joshua"
-    assert "Approved: latuda_oral" in at.success[0].value
-    assert len(at.get("form")) == 3
+    r = rec(evfile, "latuda_oral", "line_of_therapy")
+    assert (r["status"], r["approved_by"], r["value"]) == ("approved", "Joshua", "any")
+    assert "Approved: latuda_oral" in at.toast[0].value
+    assert "No reads match" in at.info[0].value                                    # the filter has nothing left
 
 
-def test_review_page_without_a_name_shows_an_error(evfile):
-    at = app(evfile, APP / "pages" / "1_Review.py", scenario="")
+def test_review_page_rejects_with_a_reason(run_app, evfile):
+    at = open_row(run_app, evfile, "taltz", "launch_date", reviewer="Joshua")
     row = rec(evfile, "taltz_sc", "launch_date")["row"]
+    at.selectbox(key=f"reason-{row}").set_value("a forecast, not a launch")
     at.button(key=f"reject-{row}").click().run()
-    assert at.error and "name" in at.error[0].value
+    assert not at.exception and not at.error
+    assert rec(evfile, "taltz_sc", "launch_date")["status"] == "rejected"
+
+
+def test_review_page_decisions_need_a_name(run_app, evfile):
+    at = open_row(run_app, evfile, "taltz", "launch_date")
+    row = rec(evfile, "taltz_sc", "launch_date")["row"]
+    assert at.button(key=f"approve-{row}").disabled and at.button(key=f"reject-{row}").disabled
     assert rec(evfile, "taltz_sc", "launch_date")["status"] == "waiting"
 
 
@@ -302,30 +306,38 @@ def test_link_is_safe_in_markdown(url, out):
     assert review.link(url) == out
 
 
-def test_review_page_warns_on_a_forecast_launch_date(evfile):
-    at = app(evfile, APP / "pages" / "1_Review.py", reviewer="Joshua", scenario="")
+def test_review_page_warns_on_a_forecast_launch_date(run_app, evfile):
+    at = open_row(run_app, evfile, "taltz", "launch_date", reviewer="Joshua")
     forecasts = [w.value for w in at.warning if "reads like a forecast" in w.value]
     assert len(forecasts) == 1 and review.FORECAST_REASON in forecasts[0]   # taltz_sc's "[excerpt, verify] ... expected"
+    at = open_row(run_app, evfile, "latuda", "line_of_therapy", reviewer="Joshua")
+    assert not [w for w in at.warning if "reads like a forecast" in w.value]
 
 
-def test_review_page_link_with_parentheses(evfile):
+def html(at):
+    return [e.proto.body for e in at.get("html")]
+
+
+def test_review_page_link_with_parentheses(run_app, evfile):
     text = evfile.read_text().replace("https://www.sec.gov/a.htm", "https://www.sec.gov/a (1).htm")
     evfile.write_text(text)
-    at = app(evfile, APP / "pages" / "1_Review.py", reviewer="Joshua", scenario="")
-    src = [m.value for m in at.markdown if m.value.startswith("Source:") and "sec.gov" in m.value]
-    assert src == ["Source: [SEC filing](https://www.sec.gov/a%20%281%29.htm) · read by claude \\(Claude Code\\) on "
-                   "2026\\-10\\-21"]
+    at = open_row(run_app, evfile, "taltz", "launch_date")
+    assert any('href="https://www.sec.gov/a%20%281%29.htm"' in h for h in html(at))
+    evfile.write_text(text.replace("https://www.sec.gov/a (1).htm", "javascript:alert(1)"))
+    at = open_row(run_app, evfile, "taltz", "launch_date")
+    assert not any("javascript:" in h for h in html(at))                            # shown as text, not a link
 
 
-def test_review_page_number_resets_when_a_filter_shrinks_the_list(evfile):
-    rows = [r.replace("latuda_oral", f"lat{i:02d}_oral") for i, r in enumerate(AGENT * 6)]  # 18 more: 22 waiting
-    evfile.write_text(evfile.read_text() + "\n".join(rows) + "\n")
-    at = app(evfile, APP / "pages" / "1_Review.py", reviewer="Joshua", scenario="")
-    assert at.number_input(key="page").value == 1                                  # no default: starts at the minimum
-    at.number_input(key="page").set_value(3).run()
-    assert len(at.get("form")) == 2                                                # 22 rows: 10 + 10 + 2
-    at.multiselect(key="fields").set_value(["line_of_therapy", "dosing_frequency"]).run()  # 14 rows: page 3 is gone
-    assert not at.exception and at.number_input(key="page").value == 1 and len(at.get("form")) == 10
+def test_review_page_opens_the_first_row_when_a_filter_hides_the_open_one(run_app, evfile):
+    """The PR #18 fix for the old paged list (a page number past the end), on the new list: the open read moves to
+    the first read the filter leaves."""
+    at = open_row(run_app, evfile, "latuda", "dosing_frequency", reviewer="Joshua")
+    dosing = rec(evfile, "latuda_oral", "dosing_frequency")["row"]
+    assert at.session_state["review_current"] == dosing
+    at.multiselect(key="fields").set_value(["line_of_therapy"]).run()
+    assert not at.exception
+    assert at.session_state["review_current"] == rec(evfile, "latuda_oral", "line_of_therapy")["row"]
+    assert len(at.get("form")) == 1
 
 
 def test_analogs_csv_takes_approved_values_only(evfile):

@@ -105,3 +105,24 @@ def test_summaries_gemini_without_key_is_a_clear_error(run_cli, monkeypatch):
     monkeypatch.setattr(llm, "env", lambda name, default=None: None)
     with pytest.raises(cli.summarize.SummaryError, match="GEMINI_API_KEY"):
         run_cli("--auto-confirm", "--summaries", "gemini")
+
+
+def test_llm_rank_shows_the_models_blind_ranking_next_to_the_score(run_cli, monkeypatch):
+    from analog_finder import llm
+    answer = {"ranking": [{"analog_id": a, "reason": f"reason {a}"} for a in ("o04_oral", "o01_oral", "x_oral")]}
+    monkeypatch.setattr(llm, "get_llm", lambda fixtures=None: llm.FakeLLM({"blind_ranking": answer}))
+    state, text, _ = run_cli("--until", "score", "--llm-rank")
+    assert "Model's blind ranking (fake; it saw the drug information, not the scores)" in text
+    assert "reason o04_oral" in text and "(not in the model top 10)" in text
+    assert "Agreement: " in text and "dropped from the model's answer: x_oral: not a candidate" in text
+    assert [p["analog_id"] for p in state["llm_rank"].picks] == ["o04_oral", "o01_oral"]
+    assert list(state["scores"].analog_id) == list(run_cli("--until", "score")[0]["scores"].analog_id)  # unchanged
+
+
+def test_llm_rank_is_off_by_default_and_needs_a_key(run_cli, monkeypatch):
+    from analog_finder import llm
+    monkeypatch.setattr(llm, "env", lambda name, default=None: None)
+    state, text, _ = run_cli("--until", "score")
+    assert "llm_rank" not in state and "blind ranking" not in text
+    with pytest.raises(cli.llm_rank.RankError, match="GEMINI_API_KEY"):
+        run_cli("--until", "score", "--llm-rank")
