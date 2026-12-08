@@ -323,7 +323,7 @@ The sums run over features that both the target and the analog have. A missing f
 | Line of therapy | Original approval (ORIG) label, Indications | `pipeline.labels` downloads the label; Gemini returns value + verbatim quote as structured JSON |
 | Dosing frequency | ORIG label, Dosage and Administration | Same as above |
 | Launch date | Press release or SEC filing (first commercial availability) | SEC EDGAR full-text search + Gemini web search, kept only if the site is approved; page fetched and quote checked. "Expected to be available" is labeled a forecast, never a launch date |
-| # competitors at launch | Drugs@FDA approval history | Gemini proposes the list; code checks each approval date against Drugs@FDA. Marked `[derived, verify each date]` |
+| # competitors at launch | Drugs@FDA approval history and the competitors' labels | 2 web searches and Gemini propose names (hints only); code checks each in Drugs@FDA and Medicaid, then Gemini reads its label in force at launch (quote checked). Marked `[derived, verify each date]`; every name logged (extract.md step 5) |
 
 **Input:** queue items. **Output:** evidence rows (Shared contracts) appended to `analog_evidence.csv` with `approved=false`.
 
@@ -429,7 +429,7 @@ These are the handoffs between modules, and changing one breaks the step downstr
 | Work queue | `research/queue.py` → extract, review | `priority` (1 expected analog, 2 same area, 3 other usable), `tier`, `analog_id`, `drug_name`, `application_number`, `orig_application`, `field`, `sources`, `status` (todo / pending_review); one row per (analog, field) with no approved value |
 | Evidence row | `research/` → `analog_evidence.csv` | existing columns from `pipeline/build.py`, plus `quote`, `source_url`, `source_type`, `quote_check` (verbatim / partial / not_checked), `extracted_by` (`agent:<model>` / seed / human), `approved` (`true` / `false` = waiting / `rejected`, step 12), `approved_by`, `approved_at` (local time to the second, e.g. `2026-11-20T14:05:09`), `notes` (the agent's checks for the reviewer: line-of-therapy cross-check, unreadable dosing, dropped competitors, how far a partial quote matched; then the reviewer's edits, source checks and reject reasons). Older rows have no value in the new columns (short rows; loaders read them as blank) |
 | Review decision | `research/review.py` → app review page, `analog_evidence.csv` | `load(path)` → every row + `row`, `status` (waiting / approved / rejected), `fingerprint`; `to_review(ev, order)`; `decide(path, row, seen, 'approve' / 'reject', reviewer, value=, quote=, checked=, reason=, note=)` rewrites that one row (raises `ReviewError`, file unchanged); approved and rejected rows are never changed |
-| LLM | `llm.py` → extract, summarize | `.generate_json(prompt, schema) -> dict`, `.name`; the schema's `title` names the prompt type; `FakeLLM` returns fixed fixtures by that title (a schema skeleton when there is none); `LLMError` when an answer lacks the schema's required keys |
+| LLM | `llm.py` → extract, summarize | `.generate_json(prompt, schema, thinking="low") -> dict`, `.search(prompt, title, thinking="high") -> SearchResult(text, links, queries)`, `.name`, `.usage` / `.cost` (USD, prices in `config/llm_prices.yaml`); no temperature; the schema's `title` (search: the `title` argument) names the prompt type; `FakeLLM` returns fixed fixtures by that title (a schema skeleton when there is none); `LLMError` when an answer lacks the schema's required keys |
 
 ## Evaluation
 
