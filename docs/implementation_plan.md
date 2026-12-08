@@ -323,7 +323,7 @@ The sums run over features that both the target and the analog have. A missing f
 | Line of therapy | Original approval (ORIG) label, Indications | `pipeline.labels` downloads the label; Gemini returns value + verbatim quote as structured JSON |
 | Dosing frequency | ORIG label, Dosage and Administration | Same as above |
 | Launch date | Press release or SEC filing (first commercial availability) | SEC EDGAR full-text search + Gemini web search, kept only if the site is approved; page fetched and quote checked. "Expected to be available" is labeled a forecast, never a launch date |
-| # competitors at launch | Drugs@FDA approval history | Gemini proposes the list; code checks each approval date against Drugs@FDA. Marked `[derived, verify each date]` |
+| # competitors at launch | Drugs@FDA approval history and the competitors' labels | 2 web searches and Gemini propose names (hints only); code checks each in Drugs@FDA and Medicaid, then Gemini reads its label in force at launch (quote checked). Marked `[derived, verify each date]`; every name logged (extract.md step 5) |
 
 **Input:** queue items. **Output:** evidence rows (Shared contracts) appended to `analog_evidence.csv` with `approved=false`.
 
