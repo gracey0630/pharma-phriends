@@ -67,6 +67,30 @@ lines = lc[lc.analog_id.isin(w.analog_id) & ~lc.provisional.astype(bool) & lc.q_
            & lc.share_of_peak.notna()].copy()
 lines["analog"] = lines.analog_id.map(drug)
 lines["weight"] = lines.analog_id.map(w.set_index("analog_id").weight)
+# Legend entry "Rexulti · 0.24": colour by confirmation order (w's order), so an override doesn't repaint the lines
+legend = {a: f"{drug[a]} · {wt:.2f}" for a, wt in zip(w.analog_id, w.weight)}
+lines["legend"] = lines.analog_id.map(legend)
+palette = [ui.ANALOG_COLORS[i] if i < len(ui.ANALOG_COLORS) else ui.ANALOG_EXTRA for i in range(len(w))]
+color = alt.Color("legend:N", scale=alt.Scale(domain=[legend[a] for a in w.analog_id], range=palette),
+                  legend=alt.Legend(title="Analog · weight", orient="top", direction="horizontal", columns=0,
+                                    symbolType="stroke", symbolStrokeWidth=3, symbolSize=260, labelFontSize=12,
+                                    titleFontSize=12, titleFontWeight=500, labelColor="#3F5257",
+                                    titleColor="#5B6B70"))
+# Hover a line, or click legend entries (each click turns one on or off), to bring those lines forward
+# and fade the others. Two selections: the legend binding works only in the first layer with the colour legend (the
+# lines), and hovering needs the invisible wide lines on top. A line stands out if either picks it.
+hovered = alt.selection_point(name="hovered", fields=["legend"], on="pointerover", clear="pointerout")
+clicked = alt.selection_point(name="clicked", fields=["legend"], bind="legend", toggle="true")
+NONE_PICKED = "!length(data('hovered_store')) && !length(data('clicked_store'))"
+
+
+def picked(on, off):
+    """An encoding that is `on` for the picked lines (or every line when none is picked) and `off` for the rest."""
+    return {"condition": [{"test": NONE_PICKED, "value": on}, {"param": "hovered", "empty": False, "value": on},
+                          {"param": "clicked", "empty": False, "value": on}], "value": off}
+
+
+faded = picked(1, 0.15)
 curve_df = u.dropna(subset=["weighted_share_of_peak"]).copy()
 curve_df["label"] = [ui.share(v, n > 0) for v, n in zip(curve_df.weighted_share_of_peak, curve_df.n_upper_bound)]
 curve_df["band"] = [f"{a:.2f}–{b_:.2f}" for a, b_ in zip(curve_df.band_min, curve_df.band_max)]
@@ -77,15 +101,33 @@ y = alt.Y("v:Q", title="Share of peak", scale=alt.Scale(domain=[0, 1]), axis=alt
 band = alt.Chart(curve_df).mark_area(color=ui.ACCENT, opacity=0.12).encode(
     x=alt.X("quarter:Q", scale=alt.Scale(domain=[0, 20], nice=False), title=None),
     y=alt.Y("band_min:Q", scale=alt.Scale(domain=[0, 1]), title=None), y2="band_max:Q")
-analogs = alt.Chart(lines.rename(columns={"q_since_launch": "q", "share_of_peak": "v"})).mark_line(
-    strokeWidth=1.25, color="#93A6AC", opacity=0.9).encode(
-    x=x, y=y, detail="analog:N",
+analog_lines = alt.Chart(lines.rename(columns={"q_since_launch": "q", "share_of_peak": "v"}))
+analogs = analog_lines.mark_line(strokeWidth=1.75).encode(
+    x=x, y=y, color=color, opacity=faded, strokeWidth=picked(2.25, 1.5)).add_params(clicked)
+# The same lines, wide and invisible and on top, so a 1.5 px line is easy to hover; they carry the hover and tooltip
+hit = analog_lines.mark_line(strokeWidth=12, opacity=0.001).encode(
+    x=x, y=y, detail="legend:N",
     tooltip=[alt.Tooltip("analog:N", title="Analog"), alt.Tooltip("q:Q", title="Quarter"),
              alt.Tooltip("v:Q", title="Share of peak", format=".2f"),
-             alt.Tooltip("weight:Q", title="Weight", format=".2f")])
-ends = lines.sort_values("q_since_launch").groupby("analog_id").tail(1)
-end_labels = alt.Chart(ends.rename(columns={"q_since_launch": "q", "share_of_peak": "v"})).mark_text(
-    align="left", dx=5, fontSize=11, color="#5B6B70").encode(x="q:Q", y="v:Q", text="analog:N")
+             alt.Tooltip("weight:Q", title="Weight", format=".2f")]).add_params(hovered)
+typ_df = typ.dropna(subset=["typical_share_of_peak"]).rename(columns={"quarter": "q", "typical_share_of_peak": "v"})
+# A name at the end of each line, the weighted and typical curves included; names ending in the same quarter are
+# spread apart so none sits on another
+ends = lines.sort_values("q_since_launch").groupby("analog_id").tail(1).rename(
+    columns={"q_since_launch": "q", "share_of_peak": "v"})[["q", "v", "analog", "legend"]]
+w_end = curve_df.iloc[[-1]].rename(columns={"quarter": "q", "weighted_share_of_peak": "v"})
+labels = pd.concat([ends.assign(kind="analog"),
+                    pd.DataFrame({"q": w_end.q.values, "v": w_end.v.values, "analog": ["Weighted average"],
+                                  "kind": ["weighted"]}),
+                    pd.DataFrame({"q": typ_df.q.max(), "v": typ_df.v.iloc[-1], "analog": ["Typical drug"],
+                                  "kind": ["typical"]})], ignore_index=True)
+labels["label_y"] = labels.groupby("q").v.transform(ui.spread)
+end_label = alt.Chart(labels).mark_text(align="left", dx=5, fontSize=11, color="#3F5257")
+end_labels = (end_label.transform_filter(alt.datum.kind == "analog").encode(
+                  x="q:Q", y="label_y:Q", text="analog:N", opacity=faded)
+              + end_label.transform_filter(alt.datum.kind != "analog").mark_text(
+                  align="left", dx=5, fontSize=11, fontWeight=600, color="#1C2B2F").encode(
+                  x="q:Q", y="label_y:Q", text="analog:N"))
 weighted = alt.Chart(curve_df.rename(columns={"quarter": "q", "weighted_share_of_peak": "v"})).mark_line(
     strokeWidth=3, color=ui.ACCENT).encode(x=x, y=y)
 hover = alt.selection_point(fields=["q"], nearest=True, on="pointerover", empty=False, clear="pointerout")
@@ -95,18 +137,16 @@ points = alt.Chart(curve_df.rename(columns={"quarter": "q", "weighted_share_of_p
     tooltip=[alt.Tooltip("q:Q", title="Quarter"), alt.Tooltip("label:N", title="Weighted share of peak"),
              alt.Tooltip("band:N", title="Band (min–max)"), alt.Tooltip("n_analogs:Q", title="Analogs")]
 ).add_params(hover)
-typ_df = typ.dropna(subset=["typical_share_of_peak"]).rename(columns={"quarter": "q", "typical_share_of_peak": "v"})
 typical_line = alt.Chart(typ_df).mark_line(strokeWidth=1.75, color="#1C2B2F", strokeDash=[6, 4]).encode(
     x=x, y=y, tooltip=[alt.Tooltip("q:Q", title="Quarter"),
                        alt.Tooltip("v:Q", title="Typical drug (median)", format=".2f"),
                        alt.Tooltip("n_analogs:Q", title="Usable analogs")])
-typical_label = alt.Chart(typ_df[typ_df.q == typ_df.q.max()]).mark_text(
-    align="left", dx=5, dy=-8, fontSize=11, color="#1C2B2F").encode(x="q:Q", y="v:Q", text=alt.value("Typical drug"))
 marks = pd.DataFrame({"q": list(YEARS), "label": list(YEARS.values())})
 rules = alt.Chart(marks).mark_rule(color="#C3CED2", strokeDash=[3, 3]).encode(x="q:Q")
 rule_labels = alt.Chart(marks).mark_text(align="left", dx=4, y=8, fontSize=11, color="#5B6B70").encode(
     x="q:Q", text="label:N")
-chart = (band + rules + rule_labels + analogs + end_labels + typical_line + typical_label + weighted + points).properties(height=420).configure_view(
+chart = (band + rules + rule_labels + analogs + typical_line + weighted + points + end_labels
+         + hit).properties(height=420).configure_view(
     strokeWidth=0).configure_axis(labelColor="#3F5257", titleColor="#3F5257", domainColor="#C3CED2",
                                   tickColor="#C3CED2", gridColor="#E6ECEE", labelFontSize=12, titleFontSize=12,
                                   titleFontWeight=500)
@@ -114,8 +154,9 @@ chart = (band + rules + rule_labels + analogs + end_labels + typical_line + typi
 left, right = st.columns([2.1, 1], gap="large")
 with left:
     st.altair_chart(chart, width="stretch")
-    st.caption("Teal line: similarity-weighted average. Shaded band: lowest to highest confirmed analog. Gray lines: "
-               "each analog. Dashed: the typical drug, the median of every usable "
+    st.caption("Thick teal line: similarity-weighted average. Shaded band: lowest to highest confirmed analog. "
+               "Thin coloured lines: each analog, named in the legend with its weight; hover a line or click a "
+               "legend entry to pick it out (click it again to let go). Dashed: the typical drug, the median of every usable "
                f"{t.route_group} analog ({int(typ.n_analogs.max())}), with no matching; if the teal line sits near "
                "it, the analogs add little. Where an analog has no data for a quarter, the average uses the analogs "
                "that do.")
@@ -134,8 +175,10 @@ with right:
             "<th class='af-num' title='Median of every usable analog in the route group'>Typical</th>"
             f"<th class='af-num'>Analogs</th></tr></thead><tbody>{rows}</tbody></table>")
     st.space("small")
-    st.subheader("Read before using", anchor=False)
-    ui.points(None, curve.CAVEATS, small=True)
+    # One button until opened, so the caveats don't crowd the chart; the memo PDF still prints them in full
+    with st.popover(f"Read before using · {len(curve.CAVEATS)} caveats", icon=":material/warning:",
+                    width="stretch", key="caveats"):
+        ui.points(None, curve.CAVEATS, small=True)
 
 st.space("medium")
 wcol, bcol = st.columns([1.15, 1], gap="large")

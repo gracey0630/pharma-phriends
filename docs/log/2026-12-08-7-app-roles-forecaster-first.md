@@ -8,4 +8,4 @@ From the team's UI feedback (decisions.md 2026-12-08, spec `app.md`):
 - **Characteristics and their data** on each card (replaces "Score breakdown"): each weighted characteristic with Torevia's value, the analog's, score × weight and its data source (FDA novel approvals list, NLM RxClass, or the label read: approved by whom, or waiting, with the quote), and a button that opens the review page on that analog.
 - **Second opinion wording:** "AI" for the model, "recommender" for the score, on screen only.
 
-6 new tests (491). Not checked in a browser: the preview pane couldn't read `.venv`; checked headless (`AppTest`). Likely conflicts with PR #28 (Josh's UI follow-ups) in `finder.py` and `ui.py`, whichever merges second.
+6 new tests (491). Not checked in a browser: the preview pane couldn't read `.venv`; checked headless (`AppTest`). Includes PR #28 (Josh's UI follow-ups, merged into this branch): merging this PR lands both.

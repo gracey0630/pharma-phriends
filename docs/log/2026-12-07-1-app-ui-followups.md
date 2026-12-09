@@ -1,0 +1,5 @@
+# 2026-12-07: app UI follow-ups from the PR #21 review
+
+Joshua, `jm/app-ui-followups` (PR #28)
+
+Uptake curve: one colour per analog (`ui.ANALOG_COLORS`, confirmation order, checked against the teal under colour-blindness simulation), a legend with each weight, names at the line ends spread so none overlap (`ui.spread`; "Weighted average" and "Typical drug" labelled too), and hovering a line or clicking legend entries picks lines out. Review page: an "Open source" button (primary for launch dates and competitor counts) with the reader next to it (`ui.provenance`), excerpt links underlined with ↗, a red badge when the link isn't usable, and "Reset to the original quote" in the quote editor. The curve's caveats moved into a "Read before using" popover, so they don't crowd the side column (closed until clicked; the memo still prints them). app.md updated. 6 new tests (492 with `main` merged in, 2026-12-08). No data changed. Still to do from the review: Demo data by default even with a key (Gabrielle's first item), ✓/✗ for the binary features and equal Confirm / Reject buttons on Find analogs, and the "later" list.

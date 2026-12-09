@@ -97,6 +97,53 @@ def test_curve_page_shows_the_typical_drug_and_offers_the_memo(run_app, team_evi
     assert "Memo (PDF)" in labels
 
 
+def chart_spec(at):
+    import json
+    return json.loads(at.get("vega_lite_chart")[0].proto.spec)
+
+
+def test_curve_chart_colours_each_analog_with_a_legend(run_app, team_evidence, tmp_path):
+    """PR #21 review: which line is which. One colour per analog in confirmation order, the legend names each with
+    its weight, and hovering a line or clicking a legend entry picks it out."""
+    from analog_finder.app import ui
+    shutil.copytree(COMMITTED, tmp_path / "scenarios_out" / "torevia")
+    at = run_app("views/curve.py", team_evidence)
+    assert not at.exception
+    spec = chart_spec(at)
+    w = pd.read_csv(COMMITTED / "analog_weights.csv")
+    [color] = [lay["encoding"]["color"] for lay in spec["layer"] if "color" in lay.get("encoding", {})]
+    names = [n.split(" · ")[0] for n in color["scale"]["domain"]]
+    assert len(names) == len(w) and names[0] == "Rexulti"                       # confirmation order, not by weight
+    assert color["scale"]["domain"][0] == f"Rexulti · {w.weight.iloc[0]:.2f}"
+    assert color["scale"]["range"] == ui.ANALOG_COLORS[:len(w)]
+    params = {p["name"]: p for p in spec["params"]}
+    assert params["clicked"]["bind"] == "legend" and params["hovered"]["select"]["on"] == "pointerover"
+
+
+def test_curve_caveats_are_behind_a_popover(run_app, team_evidence, tmp_path):
+    """The caveats open on a click instead of filling the side column; every one is still there."""
+    from analog_finder.finder import curve
+    shutil.copytree(COMMITTED, tmp_path / "scenarios_out" / "torevia")
+    at = run_app("views/curve.py", team_evidence)
+    assert not at.exception
+    [pop] = at.get("popover")
+    assert pop.proto.popover.label.startswith("Read before using") and not pop.proto.popover.open
+    assert "Read before using" not in {h.value for h in at.subheader}
+    inside = " ".join(h.proto.body for h in pop.get("html"))
+    assert all(ui_text in inside for ui_text in [c[:30] for c in curve.CAVEATS])
+
+
+def test_spread_keeps_line_end_names_apart():
+    from analog_finder.app.ui import LABEL_GAP, spread
+    v = pd.Series([0.80, 0.75, 0.76, 0.30], index=["rexulti", "weighted", "typical", "vraylar"])
+    y = spread(v)
+    assert y["vraylar"] == 0.30 and y["weighted"] == 0.75                       # lone or lowest: stays on its line
+    gaps = y.sort_values().diff().dropna()
+    assert (gaps >= LABEL_GAP - 1e-9).all() and list(y.sort_values().index) == list(v.sort_values().index)
+    top = spread(pd.Series([0.99, 1.0, 0.98]))
+    assert top.max() <= 1.0 and (top.sort_values().diff().dropna() >= LABEL_GAP - 1e-9).all()
+
+
 def test_memo_from_the_committed_torevia_session(team_evidence, tmp_path):
     """state.memo_inputs gathers the session the curve page shows; the PDF names the analogs, the rejection and the
     typical drug. (Streamlit's bare mode: session state works outside a running app.)"""

@@ -353,3 +353,35 @@ def test_analogs_csv_takes_approved_values_only(evfile):
         "no prior therapy required"
     evfile.write_text(evfile.read_text() + newer.format("true") + "\n")
     assert approved_label_reads(review.load(evfile)).loc["otezla_oral", "line_of_therapy"] == "later"
+
+
+# --- UI follow-ups from the PR #21 review: the source up front, undoing a quote edit ------------------------------
+
+def test_review_page_has_an_open_source_button_and_the_reader(run_app, evfile):
+    at = open_row(run_app, evfile, "taltz", "launch_date", reviewer="Joshua")
+    [button] = at.get("link_button")
+    assert button.proto.label == "Open source" and button.proto.url == "https://www.sec.gov/a.htm"
+    assert button.proto.type == "primary"                       # a launch date: opening the source is the check
+    assert any("Read by <b>claude (Claude Code)</b> on 2026-10-21" in h for h in html(at))
+    at = open_row(run_app, evfile, "latuda", "line_of_therapy", reviewer="Joshua")
+    assert at.get("link_button")[0].proto.type == "secondary"   # a label quote: checked against its quote first
+
+
+def test_review_page_without_a_usable_link_says_so(run_app, evfile):
+    evfile.write_text(evfile.read_text().replace("https://www.sec.gov/a.htm", "javascript:alert(1)"))
+    at = open_row(run_app, evfile, "taltz", "launch_date")
+    assert not at.get("link_button")
+    assert any("No usable source link" in m.value for m in at.markdown)
+
+
+def test_review_page_resets_an_edited_quote(run_app, evfile):
+    at = open_row(run_app, evfile, "latuda", "line_of_therapy", reviewer="Joshua")
+    row = rec(evfile, "latuda_oral", "line_of_therapy")["row"]
+    original = rec(evfile, "latuda_oral", "line_of_therapy")["quote"]
+    at.text_area(key=f"quote-{row}-0").set_value("LATUDA is indicated for something else")
+    at.button(key=f"reset-quote-{row}").click().run()
+    assert not at.exception
+    assert at.text_area(key=f"quote-{row}-1").value == original
+    at.button(key=f"approve-{row}").click().run()
+    r = rec(evfile, "latuda_oral", "line_of_therapy")
+    assert r["status"] == "approved" and r["quote"] == original and r["quote_check"] == "verbatim"
