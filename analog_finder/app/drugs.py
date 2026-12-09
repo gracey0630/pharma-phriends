@@ -16,6 +16,7 @@ from pathlib import Path
 
 import yaml
 
+from analog_finder import io
 from analog_finder.finder import target as target_module
 
 # The form's fields: `target:` keys (docs/data_model.md target_drug). entry_order is never written: the target derives
@@ -107,3 +108,27 @@ def save(spec, folder, name, overwrite=False, taken=()):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(HEADER + yaml.safe_dump(spec, sort_keys=False, allow_unicode=True, width=110))
     return path
+
+
+def delete(folder, name, outputs_dir=None):
+    """Delete a drug the app saved: <folder>/<name>.yaml and its outputs in <outputs_dir>/<name>/ (the decision
+    log, weights and curve; io.OUTPUTS files only, and the folder if that leaves it empty). Returns what it deleted.
+
+    A hand-written file is refused, as for overwriting: the team's scenarios are changed in git, not from the app."""
+    path = Path(folder) / f"{name}.yaml"
+    if not name or not path.exists():
+        raise DrugError(f"No drug saved as “{name}” in {Path(folder).name}/.")
+    if not made_in_app(yaml.safe_load(path.read_text()) or {}):
+        raise DrugError(f"{path.name} was written by hand; the app doesn't delete the team's scenario files.")
+    gone = [path]
+    path.unlink()
+    out = Path(outputs_dir) / name if outputs_dir and name else None
+    if out and out.is_dir():
+        for table in io.OUTPUTS:
+            f = out / f"{table}.csv"
+            if f.exists():
+                f.unlink()
+                gone.append(f)
+        if not any(out.iterdir()):
+            out.rmdir()
+    return gone

@@ -84,3 +84,37 @@ def test_the_label_queue_reads_a_drug_from_its_folder(tmp_path):
     drugs.save(drugs.build(FORM, "Joshua", now=NOW), tmp_path, "zepra_xr")
     q = queue.for_scenario("zepra_xr", scenarios_dir=tmp_path)
     assert len(q) and q.priority.min() >= 1
+
+
+def test_delete_removes_the_drug_and_its_outputs_only(tmp_path):
+    folder, out = tmp_path / "drugs", tmp_path / "scenarios_out"
+    drugs.save(drugs.build(FORM, "Joshua", now=NOW), folder, "zepra_xr")
+    (out / "zepra_xr").mkdir(parents=True)
+    for t in io.OUTPUTS:
+        (out / "zepra_xr" / f"{t}.csv").write_text("x\n")
+    (out / "torevia").mkdir()
+    (out / "torevia" / "analog_recommendations.csv").write_text("x\n")
+    gone = drugs.delete(folder, "zepra_xr", out)
+    assert len(gone) == 1 + len(io.OUTPUTS)
+    assert not (folder / "zepra_xr.yaml").exists() and not (out / "zepra_xr").exists()
+    assert (out / "torevia" / "analog_recommendations.csv").exists()                 # another drug's: untouched
+
+
+def test_delete_keeps_a_folder_with_other_files_and_works_without_outputs(tmp_path):
+    folder, out = tmp_path / "drugs", tmp_path / "scenarios_out"
+    drugs.save(drugs.build(FORM, "Joshua", now=NOW), folder, "zepra_xr")
+    (out / "zepra_xr").mkdir(parents=True)
+    (out / "zepra_xr" / "notes.txt").write_text("someone's notes")
+    drugs.delete(folder, "zepra_xr", out)
+    assert (out / "zepra_xr" / "notes.txt").exists()                                  # not an app output: kept
+    drugs.save(drugs.build(FORM, "Joshua", now=NOW), folder, "zepra_xr")
+    assert drugs.delete(folder, "zepra_xr") == [folder / "zepra_xr.yaml"]
+
+
+def test_delete_refuses_a_hand_written_file_and_a_missing_one(tmp_path):
+    (tmp_path / "torevia.yaml").write_text("name: Torevia\ntarget: {name: Torevia}\n")
+    with pytest.raises(drugs.DrugError, match="written by hand"):
+        drugs.delete(tmp_path, "torevia")
+    assert (tmp_path / "torevia.yaml").exists()
+    with pytest.raises(drugs.DrugError, match="No drug saved"):
+        drugs.delete(tmp_path, "nothing")

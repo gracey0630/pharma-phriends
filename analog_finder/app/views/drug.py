@@ -52,6 +52,38 @@ def start_new():
     st.session_state["drug_new_n"] = st.session_state.get("drug_new_n", 0) + 1
 
 
+def stop_deleting():
+    st.session_state.pop("drug_delete", None)
+
+
+@st.dialog("Delete this drug?", width="medium", on_dismiss=stop_deleting)
+def confirm_delete(name):
+    """What deleting removes, then Delete or Cancel: the profile and its analog decisions, weights and curve."""
+    label = state.drug_label(name)
+    out = state.scenarios_out(name) / name
+    files = [state.scenario_path(name)] + [out / f"{t}.csv" for t in io.OUTPUTS if (out / f"{t}.csv").exists()]
+    st.markdown(f"**{label}** and everything the app saved for it:")
+    st.markdown("\n".join(f"- `{state.where(f)}`" for f in files))
+    if state.mode() == "demo":
+        st.caption("Demo data: only the sandbox changes.")
+    else:
+        st.caption("Team files: the files are deleted from this computer. If the team already committed them, git "
+                   "still has them: commit the deletion to remove the drug for everyone, or restore it from git.")
+    with st.container(horizontal=True, gap="small"):
+        if st.button(f"Delete {label}", type="primary", icon=":material/delete:", key="drug-delete-ok"):
+            try:
+                state.delete_drug(name)
+            except drugs.DrugError as e:
+                st.error(str(e), icon=":material/error:")
+            else:
+                stop_deleting()
+                st.session_state["drug_flash"] = f"Deleted {label}"
+                st.rerun()
+        if st.button("Cancel", key="drug-delete-cancel"):
+            stop_deleting()
+            st.rerun()
+
+
 name = state.scenario()
 new = bool(st.session_state.get("drug_new"))
 spec = {} if new else state.scenario_spec(name)
@@ -220,6 +252,15 @@ with main:
 
     if not new:
         st.space("small")
-        if st.button(f"Find analogs for {state.drug_label(name)}", type="primary", icon=":material/arrow_forward:",
-                     key="drug-to-finder"):
-            st.switch_page("views/finder.py")
+        with st.container(horizontal=True, horizontal_alignment="distribute", vertical_alignment="center"):
+            if st.button(f"Find analogs for {state.drug_label(name)}", type="primary",
+                         icon=":material/arrow_forward:", key="drug-to-finder"):
+                st.switch_page("views/finder.py")
+            if state.deletable(name):
+                st.button("Delete this drug", type="tertiary", icon=":material/delete:", key="drug-delete",
+                          help="Deletes the profile and its analog decisions, weights and curve; asks first.",
+                          on_click=st.session_state.__setitem__, args=("drug_delete", name))
+        if st.session_state.get("drug_delete") == name and state.deletable(name):
+            confirm_delete(name)  # open until Delete, Cancel or closed (a flag, so it holds across reruns)
+        if in_app and not state.deletable(name):
+            st.caption("Saved with Team files: switch the data mode to Team files to delete it.")

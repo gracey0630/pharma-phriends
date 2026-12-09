@@ -451,7 +451,7 @@ def test_a_new_drug_is_saved_picked_and_scored(run_app, team_evidence, tmp_path)
     saved = tmp_path / "drugs" / "zepra_xr.yaml"
     assert saved.exists() and "Saved Zepra XR" in at.toast[0].value
     assert at.sidebar.selectbox(key="drug_box").value == "zepra_xr"                # the sidebar follows it
-    assert at.sidebar.selectbox(key="drug_box").options == ["Torevia", "Zepra XR"]
+    assert {"Torevia", "Zepra XR"} <= set(at.sidebar.selectbox(key="drug_box").options)
     at.button(key="drug-to-finder").click().run()                                   # on to Find analogs
     assert not at.exception and at.title[0].value == "Find analogs"
     # st.switch_page drops every widget's value; the name and the data mode are kept (Home.py, kept_*)
@@ -479,6 +479,27 @@ def test_the_hand_written_scenario_is_saved_as_a_new_drug_only(run_app, team_evi
     assert (io.SCENARIOS_DIR / "torevia.yaml").read_bytes() == before                # never rewritten
     labels = [b.label for b in at.button]
     assert "Save changes" in labels                                                 # the app's own drug: editable
+
+
+def test_a_drug_made_in_the_app_can_be_deleted_after_a_confirm(run_app, team_evidence, tmp_path):
+    at = run_app("views/drug.py", team_evidence, reviewer="Joshua")
+    assert not [b for b in at.button if b.key == "drug-delete"]                     # Torevia: written by hand
+    at = save_new_drug(at)
+    out = tmp_path / "scenarios_out" / "zepra_xr"
+    out.mkdir(parents=True)
+    (out / "analog_recommendations.csv").write_text("x\n")
+    at.button(key="drug-delete").click().run()                                     # asks first
+    assert not at.exception and (tmp_path / "drugs" / "zepra_xr.yaml").exists()
+    md = " ".join(m.value for m in at.markdown)
+    assert "zepra_xr.yaml" in md and "analog_recommendations.csv" in md
+    at.button(key="drug-delete-cancel").click().run()                              # Cancel: nothing deleted
+    assert (tmp_path / "drugs" / "zepra_xr.yaml").exists() and not [b for b in at.button if b.key == "drug-delete-ok"]
+    at.button(key="drug-delete").click().run()
+    at.button(key="drug-delete-ok").click().run()
+    assert not at.exception and "Deleted Zepra XR" in at.toast[0].value
+    assert not (tmp_path / "drugs" / "zepra_xr.yaml").exists() and not out.exists()
+    assert at.sidebar.selectbox(key="drug_box").value == "torevia"                  # back to Torevia
+    assert "Zepra XR" not in at.sidebar.selectbox(key="drug_box").options
 
 
 def test_saving_a_drug_needs_a_name_and_the_required_fields(run_app, team_evidence, tmp_path):

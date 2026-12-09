@@ -16,7 +16,7 @@ import streamlit as st
 import yaml
 
 from analog_finder import io
-from analog_finder.app import demo
+from analog_finder.app import demo, drugs
 from analog_finder.finder import curve, embed, filters, loop, rerank, score, summarize
 from analog_finder.finder.target import load_target
 from analog_finder.research import review
@@ -96,6 +96,26 @@ def scenario_spec(name=None):
     """The drug's scenario file as a dict (io.load_scenario, from the folder that holds it)."""
     name = name or scenario()
     return io.load_scenario(name, scenario_dir(name))
+
+
+def deletable(name):
+    """True when the page may delete the drug: the app saved it, in this data mode's folder (so Demo data never
+    deletes a Team-files drug, and the team's hand-written files are never deleted)."""
+    try:
+        return scenario_dir(name).resolve() == drugs_dir().resolve() and drugs.made_in_app(scenario_spec(name))
+    except (OSError, ValueError, yaml.YAMLError):
+        return False
+
+
+def delete_drug(name):
+    """Delete a drug the app saved, with its outputs for this data mode (drugs.delete), and forget its session
+    state (decisions, overrides, the AI's ranking), so a drug saved later under the same name starts clean."""
+    gone = drugs.delete(drugs_dir(), name, scenarios_out(name))
+    for k in [k for k in st.session_state if name in str(k).split("|")]:
+        del st.session_state[k]
+    if st.session_state.get("scenario_name") == name:
+        st.session_state.pop("scenario_name")
+    return gone
 
 
 def drug_label(name):
