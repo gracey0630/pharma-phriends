@@ -7,12 +7,21 @@ Design system: analog_finder/docs/components/app.md
 import html
 import math
 
+import pandas
+
 import streamlit as st
 
 from analog_finder.research import review
 
 INK, MUTED, LINE, TINT, ACCENT = "#17262B", "#5B6B70", "#D3DCDF", "#EEF2F3", "#0B6E80"
 GREEN, AMBER, RED, VIOLET = "#1E7A4C", "#A35A08", "#B42318", "#5B4C9A"
+# One colour per confirmed analog on the curve chart, in confirmation order (so a colour stays with its analog when
+# weights change). Checked like the dataviz palette rules: each neighbouring pair is >= 15 OKLab dE apart for normal
+# vision and >= 8 under protan / deutan / tritan simulation, and each is >= 6 from the teal ACCENT (the weighted curve,
+# which is also thicker). No green or aqua (too close to the teal under CVD). Analogs past the 5th are drawn in
+# ANALOG_EXTRA, never a cycled hue; the legend, end labels and hover still name them.
+ANALOG_COLORS = ["#257DE0", "#F47230", "#6A4CE2", "#F2A600", "#EC4647"]
+ANALOG_EXTRA = "#93A6AC"
 # The model's second opinion: a pale violet panel; rows tinted blue (model only), teal (score only), amber (moved)
 SO_BG, SO_LINE, SO_MODEL, SO_SCORE, SO_MOVED = "#F4F2FA", "#DDD8EE", "#DDE7F7", "#E3F0F2", "#FBF1E4"
 
@@ -39,8 +48,15 @@ a:focus-visible, button:focus-visible {{ outline: 2px solid var(--af-accent); ou
 .af-excerpt-src {{ display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 1rem;
   padding: 0.4rem 0.8rem; background: #F5F7F8; border-bottom: 1px solid var(--af-line);
   font-size: 0.8rem; color: var(--af-muted); }}
-.af-excerpt-src a {{ color: var(--af-accent); text-decoration: none; }}
-.af-excerpt-src a:hover {{ text-decoration: underline; text-underline-offset: 2px; }}
+.af-excerpt-src a {{ color: var(--af-accent); font-weight: 500; text-decoration: underline;
+  text-decoration-color: rgba(11, 110, 128, .35); text-underline-offset: 2px; }}
+.af-excerpt-src a::after {{ content: " ↗"; }}
+.af-excerpt-src a:hover {{ text-decoration-color: currentColor; }}
+
+/* Who read a value and from where, next to the "Open source" button on the review page. */
+.af-prov {{ font-size: 0.85rem; line-height: 1.35; color: var(--af-ink); }}
+.af-prov-by {{ color: var(--af-muted); }}
+.af-prov-by b {{ font-weight: 600; color: var(--af-ink); }}
 .af-excerpt blockquote {{ margin: 0; padding: 0.75rem 0.9rem 0.85rem; border: 0;
   font-family: "IBM Plex Serif", Georgia, serif; font-size: 0.98rem; line-height: 1.55; color: var(--af-ink);
   max-width: 76ch; }}
@@ -58,6 +74,18 @@ a:focus-visible, button:focus-visible {{ outline: 2px solid var(--af-accent); ou
 .af-bar > span {{ display: block; height: 100%; background: var(--af-accent); border-radius: 999px; }}
 .af-num {{ text-align: right; }}
 .af-off {{ color: var(--af-muted); }}
+
+/* Characteristics and their data: each similarity feature with the data its value came from. */
+.af-chars td {{ vertical-align: top; }}
+.af-chars .af-src {{ font-size: 0.84rem; line-height: 1.4; }}
+.af-chars .af-src a {{ color: var(--af-accent); text-decoration: none; }}
+.af-chars .af-src a:hover {{ text-decoration: underline; text-underline-offset: 2px; }}
+.af-chars .af-src-detail {{ display: block; color: var(--af-muted); font-size: 0.78rem; }}
+.af-chars details summary {{ cursor: pointer; color: var(--af-accent); font-size: 0.78rem; }}
+.af-chars blockquote {{ margin: 0.3rem 0 0; padding: 0.4rem 0.6rem; border-left: 2px solid var(--af-line);
+  font-family: "IBM Plex Serif", Georgia, serif; font-size: 0.86rem; line-height: 1.5; }}
+.af-chars .af-bar {{ display: inline-block; width: 3.5rem; vertical-align: middle; margin-right: 0.35rem; }}
+.af-chars .af-waiting {{ color: var(--af-amber); }}
 
 /* Alike / different lists on a candidate card. */
 .stHtml ul.af-pointlist {{ margin: 0.15rem 0 0; padding-left: 1.1rem; line-height: 1.45; }}
@@ -139,6 +167,14 @@ def excerpt(quote, source, url=None, meta=None, list_breaks=False):
             f"<blockquote>{text}</blockquote></figure>")
 
 
+def provenance(source, by, when=None):
+    """Two short lines: the source ('SEC filing · sec.gov'), then who read it ('Read by agent:gemini on 2026-11-19');
+    an agent's name is set apart, as the reviewer judges an agent's read differently from a person's."""
+    who = f"<b>{esc(by)}</b>" if by else "unknown"
+    on = f" on {esc(when)}" if when else ""
+    st.html(f'<div class="af-prov"><div>{esc(source)}</div><div class="af-prov-by">Read by {who}{on}</div></div>')
+
+
 def facts(pairs):
     """A definition list from (label, value) pairs; values may hold HTML that was escaped by the caller."""
     rows = "".join(f"<dt>{esc(k)}</dt><dd>{v}</dd>" for k, v in pairs if v not in (None, ""))
@@ -162,6 +198,35 @@ def score_bars(breakdown, labels, unscored=()):
         cells.append(f'<span class="af-off">{esc(label(f))}</span><span class="af-off" style="grid-column: span 3">'
                      "not scored</span>")
     st.html(f'<div class="af-bars">{"".join(cells)}</div>')
+
+
+def characteristics(rows, target_name):
+    """The similarity characteristics as a table (state.characteristics): the target's value, the analog's, how it
+    scored, and the data the analog's value comes from, with its quote when it's a label read."""
+    def cap(x):
+        return x[:1].upper() + x[1:]
+    body = []
+    for r in rows:
+        if r["score"] is None:
+            scored = f'<span class="af-off">{"not counted" if r.get("note") else "not scored"}</span>'
+        else:
+            pct = max(0.0, min(1.0, r["score"])) * 100
+            scored = (f'<span class="af-bar"><span style="width:{pct:.0f}%"></span></span>'
+                      f'{r["score"]:.2f} <span class="af-off">× {r["weight"]:g}</span>')
+        url = review.link(r["url"])
+        src = f'<a href="{esc(url)}" target="_blank" rel="noopener">{esc(r["source"])}</a>' if url else esc(r["source"])
+        detail = esc(r["detail"])
+        if r["status"] == "waiting":
+            detail = f'<span class="af-waiting">{detail}</span>'
+        quote = (f'<details><summary>Quote</summary><blockquote>{esc(r["quote"])}</blockquote></details>'
+                 if r["quote"] else "")
+        analog = esc(r["analog"]) if r["analog"] != "none" else '<span class="af-off">none</span>'
+        body.append(f'<tr><td>{esc(cap(r["label"]))}</td><td>{esc(r["target"]) or "<span class=af-off>none</span>"}'
+                    f"</td><td>{analog}</td><td>{scored}</td>"
+                    f'<td class="af-src">{src}<span class="af-src-detail">{detail}</span>{quote}</td></tr>')
+    st.html('<table class="af-table af-chars"><tr><th>Characteristic</th>'
+            f"<th>{esc(target_name)}</th><th>This analog</th><th>Score × weight</th><th>Data</th></tr>"
+            f'{"".join(body)}</table>')
 
 
 def points(label, items, small=False):
@@ -191,6 +256,23 @@ def badge(kind, key, where=st):
     where.badge(label, color=color, icon=icon)
 
 
+LABEL_GAP = 0.04  # share of peak between two line-end names: about one 11 px line on the curve page's 420 px chart
+
+
+def spread(v, gap=LABEL_GAP):
+    """Label heights for line ends in one quarter: as close to each line as they can be, at least gap apart, within
+    0-1. Keeps the order of the lines."""
+    order = v.sort_values().index
+    y = v.loc[order].tolist()
+    for i in range(1, len(y)):
+        y[i] = max(y[i], y[i - 1] + gap)
+    top = 1.0
+    for i in reversed(range(len(y))):  # pushed above the axis: come back down, keeping the gaps
+        y[i] = min(y[i], top)
+        top = y[i] - gap
+    return pandas.Series(y, index=order).reindex(v.index)
+
+
 def share(value, bounded=False):
     """A share of peak as text: '0.48', or '≤ 0.48' when it's an upper bound; '' for no value."""
     if value is None or (isinstance(value, float) and math.isnan(value)):
@@ -198,13 +280,13 @@ def share(value, bounded=False):
     return f"{'≤ ' if bounded else ''}{value:.2f}"
 
 
-# --- the model's second opinion (llm_rank.md) ---------------------------------------------------------------------
+# --- the AI's second opinion (llm_rank.md); on screen: "AI" for the model, "recommender" for the score ---------------------------------------------------------------------
 
 # kind -> (symbol, row class, words); each row carries its symbol and words too, so color is never the only signal
-SO_KINDS = {"moved down": ("▼", "af-so-moved", "model ranks it lower"),
-            "moved up": ("▲", "af-so-moved", "model ranks it higher"),
-            "model only": ("+", "af-so-model", "model's pick only"),
-            "score only": ("−", "af-so-score", "score's pick only"),
+SO_KINDS = {"moved down": ("▼", "af-so-moved", "AI ranks it lower"),
+            "moved up": ("▲", "af-so-moved", "AI ranks it higher"),
+            "model only": ("+", "af-so-model", "AI's pick only"),
+            "score only": ("−", "af-so-score", "recommender's pick only"),
             "agrees": ("", "", "")}
 
 
@@ -222,18 +304,18 @@ def second_opinion(table, names, n):
            '<div class="af-label">No differences: both top lists hold the same analogs, within 2 places</div>']
     for r in differ.itertuples(index=False):
         sym, cls, words = SO_KINDS[r.kind]
-        model = f"model {_rank(r.model_rank)}" if r.kind != "score only" else "not picked"
-        reason = esc(r.reason) if r.reason else f'<span class="af-muted">Not in the model\'s top {n}.</span>'
+        model = f"AI {_rank(r.model_rank)}" if r.kind != "score only" else "AI: not picked"
+        reason = esc(r.reason) if r.reason else f'<span class="af-muted">Not in the AI\'s top {n}.</span>'
         out.append(f'<div class="af-so-row {cls}"><span class="af-so-sym" aria-hidden="true">{sym}</span>'
                    f'<span class="af-so-name">{esc(names.get(r.analog_id, r.analog_id))}'
                    f'<span class="af-so-kind">{words}</span></span>'
-                   f'<span class="af-so-ranks">score {_rank(r.score_rank)} → {model}</span><span>{reason}</span></div>')
+                   f'<span class="af-so-ranks">recommender {_rank(r.score_rank)} → {model}</span><span>{reason}</span></div>')
     agree = rows[rows.kind == "agrees"].sort_values("score_rank")
     if len(agree):
         out.append('<p class="af-so-agree"><span class="af-label" style="display:inline">Agrees on&nbsp;</span> '
                    + " · ".join(f"{esc(names.get(a, a))} <span class=\"af-muted\">{_rank(s)} / {_rank(m)}</span>"
                                 for a, s, m in zip(agree.analog_id, agree.score_rank, agree.model_rank))
-                   + ' <span class="af-muted">(score / model)</span></p>')
+                   + ' <span class="af-muted">(recommender / AI)</span></p>')
     body = "".join(
         f'<tr class="{SO_KINDS[r.kind][1]}"><td>{SO_KINDS[r.kind][0]}</td>'
         f"<td>{esc(names.get(r.analog_id, r.analog_id))}</td><td class=\"af-num\">{_rank(r.score_rank)}</td>"
@@ -241,7 +323,7 @@ def second_opinion(table, names, n):
         f"<td>{esc(r.reason)}</td></tr>"
         for r in rows.itertuples(index=False))
     out.append(f'<details class="af-so-all"><summary>Full side-by-side table ({len(rows)} rows)</summary>'
-               '<table class="af-table"><tr><th></th><th>Analog</th><th class="af-num">Score</th>'
-               '<th class="af-num">Model</th><th class="af-num">Similarity</th><th>Model\'s reason</th></tr>'
+               '<table class="af-table"><tr><th></th><th>Analog</th><th class="af-num">Recommender</th>'
+               '<th class="af-num">AI</th><th class="af-num">Similarity</th><th>AI\'s reason</th></tr>'
                f"{body}</table></details>")
     return "".join(out)

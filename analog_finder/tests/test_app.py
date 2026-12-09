@@ -97,6 +97,53 @@ def test_curve_page_shows_the_typical_drug_and_offers_the_memo(run_app, team_evi
     assert "Memo (PDF)" in labels
 
 
+def chart_spec(at):
+    import json
+    return json.loads(at.get("vega_lite_chart")[0].proto.spec)
+
+
+def test_curve_chart_colours_each_analog_with_a_legend(run_app, team_evidence, tmp_path):
+    """PR #21 review: which line is which. One colour per analog in confirmation order, the legend names each with
+    its weight, and hovering a line or clicking a legend entry picks it out."""
+    from analog_finder.app import ui
+    shutil.copytree(COMMITTED, tmp_path / "scenarios_out" / "torevia")
+    at = run_app("views/curve.py", team_evidence)
+    assert not at.exception
+    spec = chart_spec(at)
+    w = pd.read_csv(COMMITTED / "analog_weights.csv")
+    [color] = [lay["encoding"]["color"] for lay in spec["layer"] if "color" in lay.get("encoding", {})]
+    names = [n.split(" · ")[0] for n in color["scale"]["domain"]]
+    assert len(names) == len(w) and names[0] == "Rexulti"                       # confirmation order, not by weight
+    assert color["scale"]["domain"][0] == f"Rexulti · {w.weight.iloc[0]:.2f}"
+    assert color["scale"]["range"] == ui.ANALOG_COLORS[:len(w)]
+    params = {p["name"]: p for p in spec["params"]}
+    assert params["clicked"]["bind"] == "legend" and params["hovered"]["select"]["on"] == "pointerover"
+
+
+def test_curve_caveats_are_behind_a_popover(run_app, team_evidence, tmp_path):
+    """The caveats open on a click instead of filling the side column; every one is still there."""
+    from analog_finder.finder import curve
+    shutil.copytree(COMMITTED, tmp_path / "scenarios_out" / "torevia")
+    at = run_app("views/curve.py", team_evidence)
+    assert not at.exception
+    [pop] = at.get("popover")
+    assert pop.proto.popover.label.startswith("Read before using") and not pop.proto.popover.open
+    assert "Read before using" not in {h.value for h in at.subheader}
+    inside = " ".join(h.proto.body for h in pop.get("html"))
+    assert all(ui_text in inside for ui_text in [c[:30] for c in curve.CAVEATS])
+
+
+def test_spread_keeps_line_end_names_apart():
+    from analog_finder.app.ui import LABEL_GAP, spread
+    v = pd.Series([0.80, 0.75, 0.76, 0.30], index=["rexulti", "weighted", "typical", "vraylar"])
+    y = spread(v)
+    assert y["vraylar"] == 0.30 and y["weighted"] == 0.75                       # lone or lowest: stays on its line
+    gaps = y.sort_values().diff().dropna()
+    assert (gaps >= LABEL_GAP - 1e-9).all() and list(y.sort_values().index) == list(v.sort_values().index)
+    top = spread(pd.Series([0.99, 1.0, 0.98]))
+    assert top.max() <= 1.0 and (top.sort_values().diff().dropna() >= LABEL_GAP - 1e-9).all()
+
+
 def test_memo_from_the_committed_torevia_session(team_evidence, tmp_path):
     """state.memo_inputs gathers the session the curve page shows; the PDF names the analogs, the rejection and the
     typical drug. (Streamlit's bare mode: session state works outside a running app.)"""
@@ -183,8 +230,68 @@ def test_finder_blind_ranking_toggle(run_app, team_evidence, monkeypatch):
     assert at.expander[0].label == "Second opinion (preview): agrees on 5 of the top 5 and 5 of the top 10"
     # #1 and #5 swap (4 places: moved), #2 and #4 are 2 apart (agree), the score's #6-#10 aren't the model's
     html = " ".join(h.proto.body for h in at.get("html"))
-    assert "model #5" in html                                                     # on the top card
+    assert "AI #5" in html and "recommender #1" in html                           # on the top card; AI, recommender
     assert html.count('class="af-so-row af-so-moved"') == 2 and html.count('class="af-so-row af-so-score"') == 5
     assert "Agrees on" in html
     assert html.rindex("af-so-row af-so-moved") < html.index("af-so-row af-so-score")  # ranking order: model's picks first
     assert at.toggle(key="llm_rank_on").label == "Show second opinion"
+
+
+# --- roles and the data behind the similarity (decisions.md 2026-12-08) -------------------------------------------
+
+def landing(team_evidence, tmp_path, **session):
+    """Home.py as `streamlit run` opens it: no page chosen."""
+    from streamlit.testing.v1 import AppTest
+    at = AppTest.from_file(str(ROOT / "analog_finder" / "app" / "Home.py"), default_timeout=120)
+    at.session_state["data_mode"] = "demo"
+    at.session_state["evidence_path"] = str(team_evidence)
+    at.session_state["scenario_out"] = str(tmp_path / "scenarios_out")
+    for k, v in session.items():
+        at.session_state[k] = v
+    return at.run()
+
+
+def test_forecaster_lands_on_the_similarity_ranking(team_evidence, tmp_path, monkeypatch):
+    monkeypatch.setenv("ANALOG_FINDER_ROLE", "forecaster")
+    at = landing(team_evidence, tmp_path)
+    assert not at.exception and at.title[0].value == "Find analogs"
+
+
+def test_label_reviewer_sees_only_the_review_page(team_evidence, tmp_path, monkeypatch):
+    monkeypatch.setenv("ANALOG_FINDER_ROLE", "reviewer")
+    at = landing(team_evidence, tmp_path)
+    assert not at.exception and at.title[0].value == "Review label reads"
+    assert not at.sidebar.selectbox                                                 # no scenario to pick
+    text = " ".join([h.proto.body for h in at.get("html")] + [t.label for t in at.toggle]
+                    + [str(x.value) for x in at.markdown] + [str(x.value) for x in at.caption])
+    assert "Torevia" not in text                                                    # the forecast drug isn't shown
+    for page in ["views/finder.py", "views/curve.py", "views/overview.py", "views/backtest.py"]:
+        with pytest.raises(ValueError, match="Could not find a navigation page"):  # not registered for a reviewer
+            at.switch_page(page)
+
+
+def test_an_unknown_role_gets_the_smaller_view(monkeypatch):
+    from analog_finder.app import state
+    monkeypatch.setenv("ANALOG_FINDER_ROLE", "admin")
+    assert state.role() == "reviewer"
+    monkeypatch.setenv("ANALOG_FINDER_ROLE", " Forecaster ")
+    assert state.role() == "forecaster"
+
+
+def test_each_characteristic_shows_its_data(run_app, team_evidence):
+    at = run_app("views/finder.py", team_evidence)
+    assert not at.exception
+    assert any(e.label == "Characteristics and their data" for e in at.expander)
+    html = " ".join(h.proto.body for h in at.get("html"))
+    assert "FDA&#x27;s novel drug approvals list" in html or "FDA's novel drug approvals list" in html
+    assert "NLM RxClass, WHO ATC level 4" in html
+    assert "Label read from the original FDA label" in html
+    assert "Not counted yet" in " ".join(c.value for c in at.caption)               # use_evidence is off
+
+
+def test_check_reads_opens_the_review_page_on_that_analog(run_app, team_evidence):
+    at = run_app("views/finder.py", team_evidence)
+    first = shown(at)[0]
+    at.button(key=f"reads-{first}").click().run()
+    assert not at.exception and at.title[0].value == "Review label reads"
+    assert at.text_input(key="analog").value and at.session_state["show"] == "all"

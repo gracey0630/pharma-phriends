@@ -27,7 +27,7 @@ drug = fd.candidates.set_index("analog_id").drug_name.to_dict()
 
 ui.header(f"{t.name} launch analogs",
           f"Choose and defend the trajectory input for {ui.esc(t.name)}'s launch forecast: the past launches it "
-          "is most like, the label evidence behind them, and the uptake curve they imply.")
+          "is most like, the uptake curve they imply, and the label evidence behind them.")
 with st.container(horizontal=True, gap="small"):
     if state.mode() == "demo":
         st.badge("Demo data", icon=":material/science:", color="orange",
@@ -44,7 +44,7 @@ waiting_expected = int(((ev.status == "waiting") & ev.analog_id.isin(expected)).
 note = f"{counts['approved']} approved · {counts['rejected']} rejected"
 if waiting_expected:
     note += f" · {waiting_expected} waiting for {t.name}'s expected analogs"
-steps = [("Label evidence",
+steps = [("Label evidence behind the matches",
           f"{counts['waiting']} label reads wait for review" if counts["waiting"] else "Every label read is decided",
           note, "views/review.py", "Review label reads")]
 
@@ -75,6 +75,7 @@ else:
     body = f"Needs {q.min_confirmed} confirmed analogs ({len(q.confirmed)} so far)"
     note = "The curve averages the confirmed analogs' uptake, weighted by similarity."
 steps.append(("Uptake curve", body, note, "views/curve.py", "Uptake curve"))
+steps = steps[1:] + steps[:1]  # the forecast first; the label evidence behind it last, to check
 
 with work:
     st.subheader("Where the work stands", anchor=False)

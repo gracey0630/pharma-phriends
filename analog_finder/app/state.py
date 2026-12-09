@@ -22,6 +22,18 @@ from analog_finder.research import review
 from pipeline.common import env
 
 MODES = {"demo": "Demo data", "live": "Team files"}
+ROLES = {"forecaster": "Forecaster", "reviewer": "Label reviewer"}
+
+
+# --- role ---------------------------------------------------------------------------------------------------------
+
+def role():
+    """Who this copy of the app is for, set where it's launched, never chosen in the app (decisions.md 2026-12-08):
+    ANALOG_FINDER_ROLE in the environment or .env. `reviewer` sees only Review label reads (a label reviewer needs
+    no forecasting context); `forecaster`, the default, sees every page. An unknown value falls to `reviewer`, the
+    smaller view. Not access control: anyone who can edit .env can change it; a login is a later extension."""
+    value = str(env("ANALOG_FINDER_ROLE", "forecaster") or "forecaster").strip().lower()
+    return value if value in ROLES else "reviewer"
 
 
 # --- data mode and paths ------------------------------------------------------------------------------------------
@@ -141,6 +153,94 @@ def card(fd, analog_id):
     return cards[key]
 
 
+# --- the data behind each similarity characteristic (app.md, "Characteristics and their data") ------------------
+
+NME_LIST = ("https://www.fda.gov/drugs/drug-approvals-and-databases/"
+            "compilation-cder-new-molecular-entity-nme-drug-and-new-biologic-approvals")
+RXCLASS = "https://mor.nlm.nih.gov/RxClass/"
+# similarity feature -> (where the analog's value comes from, link); label-read features come from analog_evidence
+DATA_SOURCES = {"text": ("FDA's novel drug approvals list (indication at approval)", NME_LIST),
+                "atc4": ("NLM RxClass, WHO ATC level 4", RXCLASS),
+                "atc3": ("NLM RxClass, WHO ATC level 3", RXCLASS),
+                "area": ("NLM RxClass, WHO ATC level 1", RXCLASS)}
+READ_FIELDS = {"line_of_therapy": ("line_of_therapy", "line_of_therapy"),          # feature -> (evidence field,
+               "dosing_frequency": ("dosing_frequency", "dosing_frequency"),       #   Target attribute)
+               "n_competitors": ("n_competitors_at_launch", "n_competitors")}
+READ_SOURCE = {"line_of_therapy": "original FDA label", "dosing_frequency": "original FDA label",
+               "n_competitors_at_launch": "Drugs@FDA and competitors' labels"}
+
+
+@st.cache_data(show_spinner=False, max_entries=4)
+def _evidence_rows(path, stamp):
+    return review.load(path)
+
+
+def evidence_rows():
+    """Every row of the evidence file for this data mode, with its review status (review.load)."""
+    path = evidence_path()
+    return _evidence_rows(str(path), path.stat().st_mtime_ns if path.exists() else 0) if path.exists() else None
+
+
+def _read(rows, analog_id, field):
+    """What the label reads say about one analog's field: (value, status, detail, quote, url)."""
+    if rows is None:
+        return "", "none", "not read yet", "", ""
+    mine = rows[(rows.analog_id == analog_id) & (rows.field == field)]
+    approved = mine[mine.status == "approved"]
+    if len(approved):
+        from pipeline.common import latest_approved
+        r = latest_approved(approved.assign(approved="true")).iloc[-1]
+        when = str(r.get("approved_at") or "")[:10]
+        detail = f"approved by {r.approved_by or 'unknown'}" + (f" on {when}" if when else "")
+        return str(r.value), "approved", detail, str(r.quote or ""), str(r.source_url or "")
+    waiting = mine[mine.status == "waiting"]
+    if len(waiting):
+        r = waiting.iloc[-1]
+        return str(r.value), "waiting", "waiting for review", str(r.quote or ""), str(r.source_url or "")
+    if len(mine):
+        return "", "rejected", "read rejected; not read again yet", "", ""
+    return "", "none", "not read yet", "", ""
+
+
+def characteristics(fd, analog_id, card):
+    """One row per weighted similarity characteristic: what the target and this analog have, how it scored, and
+    where the analog's value comes from, so the forecaster sees the data while reading the match."""
+    t = fd.target
+    a = fd.candidates.set_index("analog_id").loc[analog_id]
+    rows, out = evidence_rows(), []
+    names = {k: summarize._names(v).get(k, k) for k, v in (fd.class_names or {}).items()}
+    for f, w in fd.config["weights"].items():
+        if not w or f == "order_of_entry":  # order of entry has weight 0 until analogs have it (score.md)
+            continue
+        scored = card["score_breakdown"].get(f)
+        row = {"feature": f, "label": summarize.FEATURE_LABELS.get(f, f), "weight": float(w),
+               "score": None if scored is None else scored["score"], "status": "", "quote": "", "url": ""}
+        if f in DATA_SOURCES:
+            row["source"], row["url"] = DATA_SOURCES[f]
+            if f == "text":
+                row["target"], row["analog"] = "indication wording", "indication wording (below)"
+            else:
+                code = getattr(t, f, "")
+                row["target"] = names.get(code, code) or "none"
+                row["analog"] = "; ".join(summarize._names(a.get(f"{f}_name")).values()) or str(a.get(f) or "none")
+            row["detail"] = "pulled by the pipeline: " + ("analogs.csv" if f == "text" else "analog_features.csv")
+        else:
+            field, attr = READ_FIELDS[f]
+            value, status, detail, quote, url = _read(rows, analog_id, field)
+            tv = getattr(t, attr, None)
+            tv = f"{tv:g}" if isinstance(tv, (int, float)) and tv == tv else ("" if tv is None else str(tv))
+            row.update(target=tv, analog=value or "none",
+                       status=status, quote=quote, url=url,
+                       source=f"Label read from the {READ_SOURCE[field]}", detail=detail)
+            if not fd.config["use_evidence"]:
+                row["note"] = ("Not counted yet: label reads join the score once an evaluation shows they help "
+                               "(use_evidence off).")
+            elif status != "approved":
+                row["note"] = "Not counted: only approved reads are scored."
+        out.append(row)
+    return out
+
+
 def card_source(fd):
     """(badge label, help) saying who writes the cards."""
     maker, problem = summarizer(fd)
@@ -187,7 +287,7 @@ def blind_ranking(fd, name=None):
                              use_evidence=fd.config["use_evidence"], cache_dir=fd.config["paths"]["cache"],
                              scenario=name), "")
     except llm_rank.RankError as e:
-        out = (None, f"The model's ranking isn't available: {e}.")
+        out = (None, f"The AI's ranking isn't available: {e}.")
     st.session_state[key] = out
     return out
 

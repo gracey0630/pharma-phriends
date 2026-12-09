@@ -16,8 +16,7 @@ if str(ROOT) not in sys.path:  # streamlit puts only the app folder on the path
 import streamlit as st  # noqa: E402
 
 from analog_finder.app import state, ui  # noqa: E402
-from analog_finder.finder import llm_rank, loop, summarize  # noqa: E402
-from analog_finder.research import review  # noqa: E402
+from analog_finder.finder import llm_rank, loop  # noqa: E402
 
 name = state.scenario()
 fd = state.finder(name)
@@ -42,12 +41,13 @@ with st.container(horizontal=True, gap="small"):
 can_rank, why_not = state.rank_available()
 st.toggle("Show second opinion", key="llm_rank_on", disabled=not can_rank, on_change=state.forget_blind,
           **({} if "llm_rank_on" in st.session_state else {"value": state.rank_on(fd)}),
-          help=why_not or "The model ranks the candidates from their drug information alone, "
-                          "without the scores, and its picks are shown next to the score's. The score's ranking is "
-                          "the one you decide on. An early feature: we're still measuring how often it helps.")
+          help=why_not or "An AI ranks the candidates from their drug information alone, without the "
+                          "recommender's scores, and its picks are shown next to the recommender's. The "
+                          "recommender's ranking is the one you decide on. An early feature: we're still measuring "
+                          "how often it helps.")
 blind, compared = None, None
 if can_rank and st.session_state.get("llm_rank_on"):
-    with st.spinner("Asking the model for its ranking..."):
+    with st.spinner("Asking the AI for its ranking..."):
         blind, rank_problem = state.blind_ranking(fd, name)
     if rank_problem:
         st.warning(rank_problem, icon=":material/smart_toy:")
@@ -92,8 +92,8 @@ def candidate(analog_id):
             if fd.launch.get(analog_id):
                 meta.append(f"launched {ui.esc(fd.launch[analog_id])}")
             if blind is not None:
-                meta.append(f"model #{model_rank[analog_id]}" if analog_id in model_rank
-                            else f"not in the model's top {blind.top_n}")
+                meta.append(f"AI #{model_rank[analog_id]}" if analog_id in model_rank
+                            else f"not in the AI's top {blind.top_n}")
             st.html(f'<div class="af-muted" style="font-size:.85rem">{" · ".join(meta)}</div>')
             st.subheader(c["drug_name"], anchor=False)
             st.html(f'<p style="margin:0;line-height:1.45">{ui.esc(headline(c))}</p>')
@@ -106,20 +106,23 @@ def candidate(analog_id):
         with differ:
             ui.points("Different", c["differences"] or ["Nothing scored as different"])
 
-        ui.excerpt(a.indication_text, "Indication at approval", None,
+        ui.excerpt(a.indication_text, "Indication at approval · FDA novel drug approvals list", state.NME_LIST,
                    " · ".join(x for x in [a.atc4_name, str(a.dosage_form or "").lower()] if x), list_breaks=True)
         if c["flags"]:
             with st.container(horizontal=True, gap="small"):
                 for flag in c["flags"]:
                     st.badge(flag[:1].upper() + flag[1:], color="orange", icon=":material/warning:")
-        with st.expander("Score breakdown", icon=":material/tune:"):
-            ui.score_bars(c["score_breakdown"], summarize.FEATURE_LABELS,
-                          [f for f, w in fd.config["weights"].items() if w and f not in c["score_breakdown"]])
-            st.caption("Similarity = Σ weight × score ÷ Σ weight, over the features both drugs have. Label reads "
-                       "count only when `use_evidence` is on (off for now).")
-            for s in c["sources"]:
-                value = fd.evidence.loc[analog_id, s["field"]] if analog_id in fd.evidence.index else ""
-                ui.excerpt(s["quote"], f"{review.FIELD_LABELS.get(s['field'], s['field'])}: {value}", s["url"])
+        with st.expander("Characteristics and their data", icon=":material/dataset:"):
+            chars = state.characteristics(fd, analog_id, c)
+            ui.characteristics(chars, t.name)
+            notes = list(dict.fromkeys(r["note"] for r in chars if r.get("note")))
+            st.caption("Similarity = Σ score × weight ÷ Σ weight, over the characteristics both drugs have. "
+                       + " ".join(notes) + f" {t.name}'s values: its scenario profile.")
+            if st.button("Check this analog's label reads", icon=":material/fact_check:", type="tertiary",
+                         key=f"reads-{analog_id}"):
+                st.session_state["analog"] = a["drug_name"]
+                st.session_state["show"] = "all"
+                st.switch_page("views/review.py")
         if c["generated_by"].startswith("template ("):  # the model's card wasn't used: say why
             st.caption("Template card: " + c["generated_by"].removeprefix("template (").removesuffix(")"))
 
@@ -146,19 +149,20 @@ def candidate(analog_id):
 
 
 def blind_panel(table, summary):
-    """The model's second opinion, as an add-on: collapsed, on its own pale violet ground, in ranking order."""
+    """The AI's second opinion, as an add-on: collapsed, on its own pale violet ground, in ranking order. On screen
+    the model is "the AI" and the similarity score "the recommender"."""
     rho = "n/a" if summary["spearman"] is None else f"{summary['spearman']:+.2f}"
     with st.container(key="second-opinion"), st.expander(
             f"Second opinion (preview): agrees on {summary['overlap_top_k']} of the top {summary['top_k']} and "
             f"{summary['overlap_top_n']} of the top {summary['n']}", icon=":material/smart_toy:"):
-        st.html(f'<p class="af-so-meta">{ui.esc(blind.model)} picked its top {summary["n"]} of '
+        st.html(f'<p class="af-so-meta">The AI ({ui.esc(blind.model)}) picked its top {summary["n"]} of '
                 f"{summary['n_candidates']} from the drug information alone (class, route and form, indication at "
-                f"approval), without the scores. "
-                f"Rank correlation of its picks with the score's ranks: {rho}. "
-                "The list you decide on below is the score's.</p>")
+                f"approval), without the recommender's scores. "
+                f"Rank correlation of its picks with the recommender's ranks: {rho}. "
+                "The list you decide on below is the recommender's.</p>")
         st.html(ui.second_opinion(table, drug, summary["n"]))
         if blind.problems:
-            st.caption("Dropped from the model's answer: " + "; ".join(blind.problems))
+            st.caption("Dropped from the AI's answer: " + "; ".join(blind.problems))
 
 
 main, side = st.columns([1.9, 1], gap="large")
