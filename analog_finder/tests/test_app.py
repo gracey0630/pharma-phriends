@@ -27,7 +27,8 @@ def shown(at):
 
 
 def test_every_page_runs(run_app, team_evidence):
-    for page, title in [("views/overview.py", "Torevia launch analogs"), ("views/review.py", "Review label reads"),
+    for page, title in [("views/overview.py", "Torevia launch analogs"), ("views/drug.py", "Drug profile"),
+                        ("views/review.py", "Review label reads"),
                         ("views/finder.py", "Find analogs"), ("views/curve.py", "Uptake curve"),
                         ("views/backtest.py", "Backtest")]:
         at = run_app(page, team_evidence)
@@ -92,7 +93,8 @@ def test_curve_page_shows_the_typical_drug_and_offers_the_memo(run_app, team_evi
     shutil.copytree(COMMITTED, tmp_path / "scenarios_out" / "torevia")
     at = run_app("views/curve.py", team_evidence)
     assert not at.exception
-    assert any("Typical" in h.body for h in at.get("html")) and "typical drug" in at.caption[0].value
+    html = " ".join(h.proto.body for h in at.get("html"))
+    assert "Typical" in html and "How to read it" in html and "the median of every usable oral analog" in html
     labels = [b.proto.label for b in at.get("download_button")]
     assert "Memo (PDF)" in labels
 
@@ -104,14 +106,20 @@ def chart_spec(at):
 
 def test_curve_chart_colours_each_analog_with_a_legend(run_app, team_evidence, tmp_path):
     """PR #21 review: which line is which. One colour per analog in confirmation order, the legend names each with
-    its weight, and hovering a line or clicking a legend entry picks it out."""
+    its weight, and hovering a line or clicking a legend entry picks it out. The weighted average and the typical
+    drug have their own legend (team feedback 2026-12-09)."""
     from analog_finder.app import ui
     shutil.copytree(COMMITTED, tmp_path / "scenarios_out" / "torevia")
     at = run_app("views/curve.py", team_evidence)
     assert not at.exception
     spec = chart_spec(at)
     w = pd.read_csv(COMMITTED / "analog_weights.csv")
-    [color] = [lay["encoding"]["color"] for lay in spec["layer"] if "color" in lay.get("encoding", {})]
+    colors = [lay["encoding"]["color"] for lay in spec["layer"] if "field" in lay.get("encoding", {}).get("color", {})]
+    [color] = [c for c in colors if c["field"] == "legend"]
+    [series] = [c for c in colors if c["field"] == "series"]
+    assert series["scale"]["domain"] == ["Weighted average", "Typical drug"]
+    assert series["scale"]["range"] == [ui.ACCENT, "#1C2B2F"]
+    assert spec["resolve"]["scale"]["color"] == "independent"                    # two legends
     names = [n.split(" · ")[0] for n in color["scale"]["domain"]]
     assert len(names) == len(w) and names[0] == "Rexulti"                       # confirmation order, not by weight
     assert color["scale"]["domain"][0] == f"Rexulti · {w.weight.iloc[0]:.2f}"
@@ -120,17 +128,31 @@ def test_curve_chart_colours_each_analog_with_a_legend(run_app, team_evidence, t
     assert params["clicked"]["bind"] == "legend" and params["hovered"]["select"]["on"] == "pointerover"
 
 
-def test_curve_caveats_are_behind_a_popover(run_app, team_evidence, tmp_path):
-    """The caveats open on a click instead of filling the side column; every one is still there."""
+def test_curve_caveats_stay_one_click_away(run_app, team_evidence, tmp_path):
+    """Once acknowledged, the caveats sit behind a popover beside the chart; every one is still there."""
     from analog_finder.finder import curve
     shutil.copytree(COMMITTED, tmp_path / "scenarios_out" / "torevia")
     at = run_app("views/curve.py", team_evidence)
-    assert not at.exception
+    assert not at.exception and not [b for b in at.button if b.key == "caveats-ok"]    # no dialog: already seen
     [pop] = at.get("popover")
-    assert pop.proto.popover.label.startswith("Read before using") and not pop.proto.popover.open
-    assert "Read before using" not in {h.value for h in at.subheader}
+    assert pop.proto.popover.label == f"Caveats · {len(curve.CAVEATS)}" and not pop.proto.popover.open
     inside = " ".join(h.proto.body for h in pop.get("html"))
     assert all(ui_text in inside for ui_text in [c[:30] for c in curve.CAVEATS])
+    assert "Acknowledged by test at 09:00" in " ".join(c.value for c in pop.get("caption"))
+
+
+def test_curve_asks_to_acknowledge_the_caveats_once(run_app, team_evidence, tmp_path):
+    """Team feedback 2026-12-09 (amends the popover-only rule of the same day): the first time the curve shows in a
+    session, a dialog lists the caveats; "I understand" records who and when, and it doesn't come back."""
+    from analog_finder.finder import curve
+    shutil.copytree(COMMITTED, tmp_path / "scenarios_out" / "torevia")
+    at = run_app("views/curve.py", team_evidence, caveats_ack=None, reviewer="Grace")
+    assert not at.exception
+    html = " ".join(h.proto.body for h in at.get("html"))
+    assert all(c[:30] in html for c in curve.CAVEATS)
+    at.button(key="caveats-ok").click().run()
+    assert not at.exception and at.session_state["caveats_ack"]["by"] == "Grace"
+    assert not [b for b in at.button if b.key == "caveats-ok"]
 
 
 def test_spread_keeps_line_end_names_apart():
@@ -227,14 +249,40 @@ def test_finder_blind_ranking_toggle(run_app, team_evidence, monkeypatch):
     at = run_app("views/finder.py", team_evidence, rank_llm_fixtures={"blind_ranking": answer}, llm_rank_on=True)
     assert not at.exception and not at.warning
     assert shown(at) == top5                                                     # the score's order decides
-    assert at.expander[0].label == "Second opinion (preview): agrees on 5 of the top 5 and 5 of the top 10"
-    # #1 and #5 swap (4 places: moved), #2 and #4 are 2 apart (agree), the score's #6-#10 aren't the model's
     html = " ".join(h.proto.body for h in at.get("html"))
+    assert "AI second opinion" in html and "5 / 5</b><span>in both top 5s" in html and "5 / 10</b>" in html
+    # #1 and #5 swap (4 places: moved), #2 and #4 are 2 apart (agree), the score's #6-#10 aren't the model's
     assert "AI #5" in html and "recommender #1" in html                           # on the top card; AI, recommender
-    assert html.count('class="af-so-row af-so-moved"') == 2 and html.count('class="af-so-row af-so-score"') == 5
-    assert "Agrees on" in html
-    assert html.rindex("af-so-row af-so-moved") < html.index("af-so-row af-so-score")  # ranking order: model's picks first
+    assert html.count('class="af-so-item af-so-moved"') == 2                      # a card each, with its reason
+    assert "Ranked differently (2)" in html and "Not in the AI's top 10 (5)" in html
+    assert "Both rank alike (3)" in html and "Full side-by-side table (10 rows)" in html
+    spec = chart_spec(at)                                                         # the slope chart
+    [color] = [lay["encoding"]["color"] for lay in spec["layer"] if lay.get("encoding", {}).get("color", {}).get("legend")]
+    assert color["scale"]["domain"] == ["AI ranks it higher", "AI ranks it lower", "Recommender's pick only",
+                                        "Within 2 places"]
     assert at.toggle(key="llm_rank_on").label == "Show second opinion"
+
+
+def test_rank_chart_joins_each_analog_across_the_two_rankings():
+    """The second opinion's slope chart: the recommender's top n on the left, the AI's on the right, one line per
+    analog; one in a single top n leaves the other side from the row below #n, dashed."""
+    from analog_finder.app import ui
+    table = pd.DataFrame({"analog_id": ["a", "b", "c", "d"], "score_rank": [1, 2, 3, 14], "similarity": [.9, .8, .7, .3],
+                          "model_rank": pd.array([3, 2, pd.NA, 1], dtype="Int64"),
+                          "reason": ["Same class.", "Same disease.", "", "Newer mechanism."],
+                          "kind": ["moved down", "agrees", "score only", "model only"]})
+    names = {"a": "Alpha", "b": "Beta", "c": "Gamma", "d": "Delta"}
+    spec = ui.rank_chart(table, names, 3).to_dict()
+    [data] = [d for d in spec["datasets"].values() if d and "how" in d[0]]
+    at = {(d["analog"], d["side"]): d for d in data}
+    assert len(data) == 8 and at[("Alpha", 0)]["y"] == 1 and at[("Alpha", 1)]["y"] == 3
+    assert at[("Gamma", 1)]["y"] == at[("Delta", 0)]["y"] == 3 + 1.6                # below #3 / not picked
+    assert at[("Delta", 1)]["label"] == "Delta  #1" and at[("Delta", 0)]["label"] == ""
+    assert at[("Delta", 0)]["reason"] == "Newer mechanism." and at[("Gamma", 1)]["ai"] == "not in its top 3"
+    dash = [lay["encoding"]["strokeDash"] for lay in spec["layer"] if "strokeDash" in lay.get("encoding", {})][0]
+    assert dict(zip(dash["scale"]["domain"], dash["scale"]["range"])) == {
+        "AI's pick only": [4, 3], "AI ranks it lower": [1, 0], "Recommender's pick only": [4, 3],
+        "Within 2 places": [1, 0]}
 
 
 # --- roles and the data behind the similarity (decisions.md 2026-12-08) -------------------------------------------
@@ -251,10 +299,11 @@ def landing(team_evidence, tmp_path, **session):
     return at.run()
 
 
-def test_forecaster_lands_on_the_similarity_ranking(team_evidence, tmp_path, monkeypatch):
+def test_forecaster_lands_on_the_drug_profile(team_evidence, tmp_path, monkeypatch):
+    """Team feedback 2026-12-09 (amends 2026-12-08's landing on Find analogs): the journey starts with the drug."""
     monkeypatch.setenv("ANALOG_FINDER_ROLE", "forecaster")
     at = landing(team_evidence, tmp_path)
-    assert not at.exception and at.title[0].value == "Find analogs"
+    assert not at.exception and at.title[0].value == "Drug profile"
 
 
 def test_label_reviewer_sees_only_the_review_page(team_evidence, tmp_path, monkeypatch):
@@ -265,7 +314,7 @@ def test_label_reviewer_sees_only_the_review_page(team_evidence, tmp_path, monke
     text = " ".join([h.proto.body for h in at.get("html")] + [t.label for t in at.toggle]
                     + [str(x.value) for x in at.markdown] + [str(x.value) for x in at.caption])
     assert "Torevia" not in text                                                    # the forecast drug isn't shown
-    for page in ["views/finder.py", "views/curve.py", "views/overview.py", "views/backtest.py"]:
+    for page in ["views/finder.py", "views/curve.py", "views/overview.py", "views/backtest.py", "views/drug.py"]:
         with pytest.raises(ValueError, match="Could not find a navigation page"):  # not registered for a reviewer
             at.switch_page(page)
 
@@ -303,10 +352,10 @@ def test_the_app_opens_on_sign_in(team_evidence, tmp_path, monkeypatch):
             at.switch_page(page)
 
 
-def test_signing_in_as_forecaster_opens_find_analogs(team_evidence, tmp_path, monkeypatch):
+def test_signing_in_as_forecaster_opens_the_drug_profile(team_evidence, tmp_path, monkeypatch):
     monkeypatch.setenv("ANALOG_FINDER_ROLE", "")
     at = sign_in(landing(team_evidence, tmp_path), "Joshua", "forecaster")
-    assert not at.exception and at.title[0].value == "Find analogs"
+    assert not at.exception and at.title[0].value == "Drug profile"
     assert at.sidebar.text_input(key="reviewer").value == "Joshua"                 # saved with each decision
     assert at.button(key="switch-role")
 
@@ -361,3 +410,84 @@ def test_check_reads_opens_the_review_page_on_that_analog(run_app, team_evidence
     at.button(key=f"reads-{first}").click().run()
     assert not at.exception and at.title[0].value == "Review label reads"
     assert at.text_input(key="analog").value and at.session_state["show"] == "all"
+    assert at.session_state["data_mode"] == "demo"                              # kept across st.switch_page
+
+
+# --- the drug profile page and the navigation (team feedback, decisions.md 2026-12-09) ------------------------------
+
+def test_overview_stands_on_its_own_above_the_forecast_group(team_evidence, tmp_path, monkeypatch):
+    import streamlit as st
+    monkeypatch.setenv("ANALOG_FINDER_ROLE", "forecaster")
+    seen, real = [], st.navigation
+
+    def navigation(pages, **kw):
+        seen.append(pages)
+        return real(pages, **kw)
+    monkeypatch.setattr(st, "navigation", navigation)
+    at = landing(team_evidence, tmp_path)
+    assert not at.exception
+    sections = {h: [p.title for p in pages] for h, pages in seen[-1].items()}
+    assert list(sections) == ["", "Forecast", "Check the data"] and sections[""] == ["Overview"]
+    assert sections["Forecast"] == ["Drug profile", "Find analogs", "Uptake curve"]
+    assert sections["Check the data"] == ["Review label reads", "Backtest"]
+
+
+def save_new_drug(at, name="Zepra XR", indication="ZEPRA XR is indicated for the acute treatment of migraine in "
+                  "adults.", atc4="N02CD Calcitonin gene-related peptide (CGRP) antagonists", route="oral"):
+    at.button(key="drug-new").click().run()
+    kp = f"drug-new-{at.session_state['drug_new_n']}"
+    at.text_input(key=f"{kp}-name").input(name)
+    at.text_area(key=f"{kp}-indication").input(indication)
+    at.selectbox(key=f"{kp}-class_narrow").set_value(atc4)
+    at.button_group(key=f"{kp}-route_group").set_value(route)
+    return [b for b in at.button if b.label == "Save drug"][0].click().run()
+
+
+def test_a_new_drug_is_saved_picked_and_scored(run_app, team_evidence, tmp_path):
+    at = run_app("views/drug.py", team_evidence, reviewer="Joshua")
+    assert not at.exception and at.title[0].value == "Drug profile"
+    at = save_new_drug(at)
+    assert not at.exception and not at.error
+    saved = tmp_path / "drugs" / "zepra_xr.yaml"
+    assert saved.exists() and "Saved Zepra XR" in at.toast[0].value
+    assert at.sidebar.selectbox(key="drug_box").value == "zepra_xr"                # the sidebar follows it
+    assert at.sidebar.selectbox(key="drug_box").options == ["Torevia", "Zepra XR"]
+    at.button(key="drug-to-finder").click().run()                                   # on to Find analogs
+    assert not at.exception and at.title[0].value == "Find analogs"
+    # st.switch_page drops every widget's value; the name and the data mode are kept (Home.py, kept_*)
+    assert at.session_state["reviewer"] == "Joshua" and at.session_state["data_mode"] == "demo"
+    assert "nurtecodt_oral" in shown(at)                                            # migraine analogs, not Torevia's
+    at.sidebar.selectbox(key="drug_box").set_value("torevia")                       # switch back in the sidebar
+    at.switch_page("views/finder.py").run()  # (AppTest reruns its own last page, not the one st.switch_page opened)
+    assert at.session_state["scenario_name"] == "torevia" and "rexulti_oral" in shown(at)
+
+
+def test_the_hand_written_scenario_is_saved_as_a_new_drug_only(run_app, team_evidence, tmp_path):
+    from analog_finder import io
+    before = (io.SCENARIOS_DIR / "torevia.yaml").read_bytes()
+    at = run_app("views/drug.py", team_evidence, reviewer="Joshua")
+    labels = [b.label for b in at.button]
+    assert "Save as a new drug" in labels and "Save changes" not in labels
+    [b for b in at.button if b.label == "Save as a new drug"][0].click().run()      # same brand name: refused
+    assert "exists already" in at.error[0].value
+    at.text_input(key="drug-torevia-name").input("Torevia XR")
+    [b for b in at.button if b.label == "Save as a new drug"][0].click().run()
+    assert not at.error
+    copy = io.load_scenario("torevia_xr", tmp_path / "drugs")
+    assert copy["target"]["n_competitors_at_launch"] == 7 and "entry_order" not in copy["target"]
+    assert "expected_analogs" not in copy and copy["saved_in_app"]["by"] == "Joshua"
+    assert (io.SCENARIOS_DIR / "torevia.yaml").read_bytes() == before                # never rewritten
+    labels = [b.label for b in at.button]
+    assert "Save changes" in labels                                                 # the app's own drug: editable
+
+
+def test_saving_a_drug_needs_a_name_and_the_required_fields(run_app, team_evidence, tmp_path):
+    at = run_app("views/drug.py", team_evidence)
+    assert all(b.disabled for b in at.button if str(b.label).startswith("Save"))
+    at = run_app("views/drug.py", team_evidence, reviewer="Joshua")
+    at.button(key="drug-new").click().run()
+    kp = f"drug-new-{at.session_state['drug_new_n']}"
+    at.text_input(key=f"{kp}-name").input("Halfdone")
+    [b for b in at.button if b.label == "Save drug"][0].click().run()
+    assert "Fill in Indication, Class (ATC 4), Route." in at.error[0].value
+    assert not (tmp_path / "drugs").exists()

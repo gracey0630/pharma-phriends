@@ -189,15 +189,17 @@ def run_app(tmp_path):
     """Run an app page headless, through Home.py as `streamlit run` does:
     run_app("views/finder.py", evidence_file, reviewer="Grace") -> AppTest after its first run.
 
-    The page reads and writes temp files only (session `evidence_path` and `scenario_out`, which state.py honours
-    before the data mode), so the team's files and the demo sandbox are never touched."""
+    The page reads and writes temp files only (session `evidence_path`, `scenario_out` and `drugs_dir`, which state.py
+    honours before the data mode), so the team's files and the demo sandbox are never touched."""
     def run(page, evidence, scenario_out=None, **session):
         from streamlit.testing.v1 import AppTest
         at = AppTest.from_file(str(APP / "Home.py"), default_timeout=120)
         at.session_state["data_mode"] = "demo"
         at.session_state["evidence_path"] = str(evidence)
         at.session_state["scenario_out"] = str(scenario_out or tmp_path / "scenarios_out")
+        at.session_state["drugs_dir"] = str(tmp_path / "drugs")  # drugs saved on the Drug profile page
         session.setdefault("role", "forecaster")  # signed in, so every page is registered (views/sign_in.py)
+        session.setdefault("caveats_ack", {"by": "test", "at": "09:00"})  # the curve's caveats dialog, already seen
         for k, v in session.items():
             at.session_state[k] = v
         at.switch_page(page)

@@ -53,7 +53,7 @@ The forecaster enters the brand profile:
   - Important: how it compares to current alternatives
 - Launch date
 
-The profile is saved as a scenario file (`analog_finder/scenarios/<scenario>.yaml`, e.g. `torevia.yaml` for the [example drug](example_drug.md)). It can also set the forecaster's **feature preferences**: weights for how much each feature counts in the similarity score (step 2), overriding the defaults (D7).
+The forecaster enters the profile on the app's **Drug profile** page, which saves it as a scenario file, or writes the file by hand (`analog_finder/scenarios/<scenario>.yaml`, e.g. `torevia.yaml` for the [example drug](example_drug.md)); the page lists the saved drugs, so the forecaster can switch between them. In the app's Demo data mode a saved profile stays in the sandbox. It can also set the forecaster's **feature preferences**: weights for how much each feature counts in the similarity score (step 2), overriding the defaults (D7).
 
 **Output:** a saved brand profile that drives the analog search and the epi funnel.
 **Tables:** [`target_drug`](data_model.md#scenario-and-output-tables-created-per-forecast)
@@ -122,5 +122,6 @@ Settled in v2: how weights become numbers (D5) and evaluation (leave-one-out hol
 ## Change log
 | Date | Version | Change |
 |---|---|---|
+| 2026-12-09 | v2.1 | Step 1: the profile can be entered and saved on the app's Drug profile page (decisions.md 2026-12-09) |
 | 2026-11-17 | v2 | Follows the agreed [implementation plan](implementation_plan.md): step 1 saved as a scenario file with feature preferences; step 2 split into the Label Research Agent (approved sources, four fields) and the Analog Finder (hard filters, hybrid similarity, top 5 confirmed one at a time, model writes summary cards only, no re-rank); step 4 similarity weights with overrides and the `uptake_curve` table. Removed the settled open questions on weights and evaluation. v1 in [archive/](archive/user_journey_2026-11-17.md) |
 | 2026-10-21 | v1 | Transcribed from the PDF; added table links and open questions |

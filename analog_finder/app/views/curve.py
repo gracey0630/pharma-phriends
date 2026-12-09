@@ -2,9 +2,12 @@
 (D5), the band of the confirmed analogs, the weights with the forecaster's overrides, and the Bass fits.
 
 Built by finder/curve.py, unchanged; the outputs are saved to analog_weights.csv and uptake_curve.csv when they change.
+The first time the curve shows in a session, a dialog lists the caveats and asks the forecaster to acknowledge them
+(decisions.md 2026-12-09); they stay one click away in the side column.
 Spec: analog_finder/docs/components/app.md
 """
 import sys
+from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -48,6 +51,23 @@ except curve.CurveError as e:
     st.stop()
 folder = state.save_curve(name, w, u)
 typ = state.typical(fd)
+
+
+@st.dialog("Before you use this curve", width="medium", dismissible=False)
+def acknowledge():
+    """The caveats, once per session, before the curve is read (decisions.md 2026-12-09)."""
+    st.html('<p class="af-step-body" style="margin-bottom:.4rem">The curve shows how the analog work feeds a '
+            "forecast; it isn't a forecast. Read these before you use it or pass it on:</p>")
+    ui.points(None, curve.CAVEATS)
+    st.caption("They stay under Caveats beside the chart, and the memo PDF prints them in full.")
+    if st.button("I understand", type="primary", icon=":material/check:", key="caveats-ok"):
+        st.session_state["caveats_ack"] = {"by": state.reviewer() or "unknown",
+                                           "at": datetime.now().strftime("%H:%M")}
+        st.rerun()
+
+
+if not st.session_state.get("caveats_ack"):
+    acknowledge()
 
 with st.container(horizontal=True, gap="small"):
     if state.mode() == "demo":
@@ -128,8 +148,27 @@ end_labels = (end_label.transform_filter(alt.datum.kind == "analog").encode(
               + end_label.transform_filter(alt.datum.kind != "analog").mark_text(
                   align="left", dx=5, fontSize=11, fontWeight=600, color="#1C2B2F").encode(
                   x="q:Q", y="label_y:Q", text="analog:N"))
-weighted = alt.Chart(curve_df.rename(columns={"quarter": "q", "weighted_share_of_peak": "v"})).mark_line(
-    strokeWidth=3, color=ui.ACCENT).encode(x=x, y=y)
+# The weighted average and the typical drug, in their own legend beside the analogs' (team feedback 2026-12-09): one
+# layer, with colour and dash on the same field so Vega-Lite draws one legend with a dashed "Typical drug"
+SERIES = ["Weighted average", "Typical drug"]
+reference = pd.concat([
+    curve_df.rename(columns={"quarter": "q", "weighted_share_of_peak": "v"})[["q", "v", "n_analogs"]].assign(
+        series=SERIES[0]),
+    typ_df[["q", "v", "n_analogs"]].assign(series=SERIES[1])], ignore_index=True)
+# Inside the plot's top-left corner, below the year labels: every curve starts near 0, so it's always empty there
+series_legend = dict(title=None, orient="none", legendX=10, legendY=22, direction="vertical", symbolType="stroke",
+                     symbolStrokeWidth=3, symbolSize=260, labelFontSize=12, labelColor="#3F5257", padding=6,
+                     fillColor="rgba(255,255,255,0.9)", strokeColor=ui.LINE, cornerRadius=3)
+reference_lines = alt.Chart(reference).mark_line().encode(
+    x=x, y=y,
+    color=alt.Color("series:N", scale=alt.Scale(domain=SERIES, range=[ui.ACCENT, "#1C2B2F"]),
+                    legend=alt.Legend(**series_legend)),
+    strokeDash=alt.StrokeDash("series:N", scale=alt.Scale(domain=SERIES, range=[[1, 0], [6, 4]]),
+                              legend=alt.Legend(**series_legend)),
+    strokeWidth=alt.StrokeWidth("series:N", scale=alt.Scale(domain=SERIES, range=[3, 1.75]), legend=None),
+    tooltip=[alt.Tooltip("series:N", title="Line"), alt.Tooltip("q:Q", title="Quarter"),
+             alt.Tooltip("v:Q", title="Share of peak", format=".2f"),
+             alt.Tooltip("n_analogs:Q", title="Analogs")])
 hover = alt.selection_point(fields=["q"], nearest=True, on="pointerover", empty=False, clear="pointerout")
 points = alt.Chart(curve_df.rename(columns={"quarter": "q", "weighted_share_of_peak": "v"})).mark_circle(
     size=70, color=ui.ACCENT).encode(
@@ -137,16 +176,13 @@ points = alt.Chart(curve_df.rename(columns={"quarter": "q", "weighted_share_of_p
     tooltip=[alt.Tooltip("q:Q", title="Quarter"), alt.Tooltip("label:N", title="Weighted share of peak"),
              alt.Tooltip("band:N", title="Band (min–max)"), alt.Tooltip("n_analogs:Q", title="Analogs")]
 ).add_params(hover)
-typical_line = alt.Chart(typ_df).mark_line(strokeWidth=1.75, color="#1C2B2F", strokeDash=[6, 4]).encode(
-    x=x, y=y, tooltip=[alt.Tooltip("q:Q", title="Quarter"),
-                       alt.Tooltip("v:Q", title="Typical drug (median)", format=".2f"),
-                       alt.Tooltip("n_analogs:Q", title="Usable analogs")])
 marks = pd.DataFrame({"q": list(YEARS), "label": list(YEARS.values())})
 rules = alt.Chart(marks).mark_rule(color="#C3CED2", strokeDash=[3, 3]).encode(x="q:Q")
 rule_labels = alt.Chart(marks).mark_text(align="left", dx=4, y=8, fontSize=11, color="#5B6B70").encode(
     x="q:Q", text="label:N")
-chart = (band + rules + rule_labels + analogs + typical_line + weighted + points + end_labels
-         + hit).properties(height=420).configure_view(
+# Independent colour scales: the analogs' legend (which a click binds to) and the reference lines' legend
+chart = (band + rules + rule_labels + analogs + reference_lines + points + end_labels + hit).resolve_scale(
+    color="independent", strokeDash="independent").properties(height=420).configure_view(
     strokeWidth=0).configure_axis(labelColor="#3F5257", titleColor="#3F5257", domainColor="#C3CED2",
                                   tickColor="#C3CED2", gridColor="#E6ECEE", labelFontSize=12, titleFontSize=12,
                                   titleFontWeight=500)
@@ -154,12 +190,14 @@ chart = (band + rules + rule_labels + analogs + typical_line + weighted + points
 left, right = st.columns([2.1, 1], gap="large")
 with left:
     st.altair_chart(chart, width="stretch")
-    st.caption("Thick teal line: similarity-weighted average. Shaded band: lowest to highest confirmed analog. "
-               "Thin coloured lines: each analog, named in the legend with its weight; hover a line or click a "
-               "legend entry to pick it out (click it again to let go). Dashed: the typical drug, the median of every usable "
-               f"{t.route_group} analog ({int(typ.n_analogs.max())}), with no matching; if the teal line sits near "
-               "it, the analogs add little. Where an analog has no data for a quarter, the average uses the analogs "
-               "that do.")
+    st.html('<div class="af-label">How to read it</div>')
+    ui.key([("Weighted average", "the confirmed analogs' share of peak, each weighted by its similarity (Weights, "
+                                 "below)"),
+            ("Shaded band", "the lowest to the highest confirmed analog in each quarter"),
+            ("Typical drug", f"the median of every usable {t.route_group} analog ({int(typ.n_analogs.max())}), with "
+                             "no matching. If the weighted average sits near it, the analogs add little"),
+            ("Gaps", "where an analog has no data for a quarter, the average uses the analogs that do"),
+            ("Pick out lines", "hover a line, or click names in the analog legend; click again to let go")])
 
 with right:
     st.subheader("At a glance", anchor=False)
@@ -175,10 +213,12 @@ with right:
             "<th class='af-num' title='Median of every usable analog in the route group'>Typical</th>"
             f"<th class='af-num'>Analogs</th></tr></thead><tbody>{rows}</tbody></table>")
     st.space("small")
-    # One button until opened, so the caveats don't crowd the chart; the memo PDF still prints them in full
-    with st.popover(f"Read before using · {len(curve.CAVEATS)} caveats", icon=":material/warning:",
-                    width="stretch", key="caveats"):
+    # Acknowledged in the dialog on the first view; here to read again. The memo PDF prints them in full
+    with st.popover(f"Caveats · {len(curve.CAVEATS)}", icon=":material/warning:", width="stretch", key="caveats"):
         ui.points(None, curve.CAVEATS, small=True)
+        ack = st.session_state.get("caveats_ack")
+        if isinstance(ack, dict):
+            st.caption(f"Acknowledged by {ack.get('by', 'unknown')} at {ack.get('at', '')} this session.")
 
 st.space("medium")
 wcol, bcol = st.columns([1.15, 1], gap="large")

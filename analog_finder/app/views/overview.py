@@ -1,4 +1,5 @@
-"""Overview: the drug being forecast, where each stage of the work stands, and the next thing to do.
+"""Overview: the drug being forecast, where each stage of the work stands, and the next thing to do. In the navigation
+on its own, above the Forecast group, so it can be opened from anywhere.
 
 Spec: analog_finder/docs/components/app.md
 """
@@ -11,13 +12,12 @@ if str(ROOT) not in sys.path:  # streamlit puts only the app folder on the path
 
 import streamlit as st  # noqa: E402
 
-from analog_finder import io  # noqa: E402
-from analog_finder.app import state, ui  # noqa: E402
+from analog_finder.app import drugs, state, ui  # noqa: E402
 from analog_finder.finder import curve, loop  # noqa: E402
 from analog_finder.research import review  # noqa: E402
 
 name = state.scenario()
-spec = io.load_scenario(name)
+spec = state.scenario_spec(name)
 fd = state.finder(name)
 t, tgt = fd.target, spec.get("target", {})
 ev = review.load(state.evidence_path())
@@ -75,7 +75,15 @@ else:
     body = f"Needs {q.min_confirmed} confirmed analogs ({len(q.confirmed)} so far)"
     note = "The curve averages the confirmed analogs' uptake, weighted by similarity."
 steps.append(("Uptake curve", body, note, "views/curve.py", "Uptake curve"))
-steps = steps[1:] + steps[:1]  # the forecast first; the label evidence behind it last, to check
+if drugs.made_in_app(spec):
+    saved = spec["saved_in_app"]
+    made = f"Saved in the app by {saved.get('by', 'unknown')} on {str(saved.get('at', ''))[:10]}"
+else:
+    made = "The team's scenario file, written by hand"
+profile_step = ("Drug profile", " · ".join(x for x in [t.name, t.route_group, tgt.get("class_narrow", t.atc4)] if x),
+                made, "views/drug.py", "Drug profile")
+# the journey's order: the drug, then the forecast; the label evidence behind it last, to check
+steps = [profile_step] + steps[1:] + steps[:1]
 
 with work:
     st.subheader("Where the work stands", anchor=False)
@@ -121,4 +129,5 @@ with profile:
         ("vs. standard of care", ui.esc(tgt.get("efficacy_safety_vs_soc", ""))),
         ("Expected launch", ui.esc(tgt.get("launch_date", ""))),
     ])
-    st.caption(f"From analog_finder/scenarios/{name}.yaml")
+    st.caption(f"From {state.where(state.scenario_path(name))}")
+    st.page_link("views/drug.py", label="Edit the drug profile", icon=":material/edit:")

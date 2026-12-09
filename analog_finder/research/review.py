@@ -105,6 +105,26 @@ def is_forecast(field, quote):
     return field == "launch_date" and bool(_FORECAST.search(str(quote or "")))
 
 
+_TAGS = re.compile(r"^\s*\[([^\]]+)\]\s*")
+_PAID_CHECKS = re.compile(r"^\d+ paid label checks?$")
+
+
+def split_tags(quote):
+    """(tags, text): a quote's leading bracket tags, as the reader writes them (`[derived, verify each date] approved
+    for...`, `[excerpt, verify] ...`), and the words after them. The file keeps the quote whole; the screen shows the
+    tags as badges and the words as the excerpt."""
+    m = _TAGS.match(str(quote or ""))
+    if not m:
+        return [], str(quote or "")
+    return [t.strip() for t in m.group(1).split(",") if t.strip()], str(quote)[m.end():]
+
+
+def reviewer_notes(notes):
+    """A row's notes as the reviewer reads them: split at ';', without the paid-label-check count (the run's budget
+    bookkeeping, not a fact about the value). The file keeps them all."""
+    return [x.strip() for x in str(notes or "").split(";") if x.strip() and not _PAID_CHECKS.match(x.strip())]
+
+
 def link(url):
     """A source URL safe to put in a markdown link: http(s) only, with spaces, brackets and parentheses
     percent-encoded (a ')' in a hand-typed URL ended the link early, PR #16 review). '' for anything else."""

@@ -15,7 +15,7 @@ import streamlit as st  # noqa: E402
 
 from analog_finder.app import state, ui  # noqa: E402
 
-VIEWS = {"forecaster": ("Find the past launches most like your drug and build its uptake curve.",
+VIEWS = {"forecaster": ("Enter your drug, find the past launches most like it and build its uptake curve.",
                         ":material/show_chart:"),
          "reviewer": ("Check the AI's label reads against their quotes and sources.", ":material/fact_check:")}
 
@@ -43,4 +43,5 @@ if chosen:
     else:
         st.session_state["role"] = chosen
         st.session_state["reviewer"] = st.session_state["last_name"] = name.strip()
+        st.session_state["kept_reviewer"] = name.strip()  # the sidebar's name survives page switches (Home.py)
         st.rerun()

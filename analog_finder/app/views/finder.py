@@ -120,8 +120,8 @@ def candidate(analog_id):
                        + " ".join(notes) + f" {t.name}'s values: its scenario profile.")
             if st.button("Check this analog's label reads", icon=":material/fact_check:", type="tertiary",
                          key=f"reads-{analog_id}"):
-                st.session_state["analog"] = a["drug_name"]
-                st.session_state["show"] = "all"
+                # Plain keys: st.switch_page drops widget values, so the review page applies them itself
+                st.session_state["review_preset"] = {"analog": a["drug_name"], "show": "all"}
                 st.switch_page("views/review.py")
         if c["generated_by"].startswith("template ("):  # the model's card wasn't used: say why
             st.caption("Template card: " + c["generated_by"].removeprefix("template (").removesuffix(")"))
@@ -149,18 +149,23 @@ def candidate(analog_id):
 
 
 def blind_panel(table, summary):
-    """The AI's second opinion, as an add-on: collapsed, on its own pale violet ground, in ranking order. On screen
-    the model is "the AI" and the similarity score "the recommender"."""
-    rho = "n/a" if summary["spearman"] is None else f"{summary['spearman']:+.2f}"
-    with st.container(key="second-opinion"), st.expander(
-            f"Second opinion (preview): agrees on {summary['overlap_top_k']} of the top {summary['top_k']} and "
-            f"{summary['overlap_top_n']} of the top {summary['n']}", icon=":material/smart_toy:"):
-        st.html(f'<p class="af-so-meta">The AI ({ui.esc(blind.model)}) picked its top {summary["n"]} of '
-                f"{summary['n_candidates']} from the drug information alone (class, route and form, indication at "
-                f"approval), without the recommender's scores. "
-                f"Rank correlation of its picks with the recommender's ranks: {rho}. "
-                "The list you decide on below is the recommender's.</p>")
-        st.html(ui.second_opinion(table, drug, summary["n"]))
+    """The AI's second opinion, as an add-on on its own pale violet ground (the toggle already makes it opt-in): the
+    agreement in three figures, the two rankings as a slope chart, and where they differ with the AI's reasons. On
+    screen the model is "the AI" and the similarity score "the recommender"."""
+    with st.container(border=True, key="second-opinion"):
+        with st.container(horizontal=True, vertical_alignment="center", gap="small"):
+            st.html('<p class="af-so-title">AI second opinion</p>', width="content")
+            st.badge("Preview", color="violet", icon=":material/smart_toy:",
+                     help="An early feature: we're still measuring how often it helps.")
+        st.html(f'<p class="af-so-meta">{ui.esc(blind.model)} picked its top {summary["n"]} of '
+                f"{summary['n_candidates']} candidates from the drug information alone (class, route and form, "
+                "indication at approval), without the recommender's scores. You decide on the recommender's list "
+                "below.</p>" + ui.so_stats(summary))
+        chart, differ = st.columns([1.05, 1], gap="medium")
+        with chart:
+            st.altair_chart(ui.rank_chart(table, drug, summary["n"]), width="stretch")
+        with differ, st.container(height=int(24 * (summary["n"] + 3)), border=False):
+            st.html(ui.second_opinion(table, drug, summary["n"]))
         if blind.problems:
             st.caption("Dropped from the AI's answer: " + "; ".join(blind.problems))
 

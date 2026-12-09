@@ -87,6 +87,12 @@ a:focus-visible, button:focus-visible {{ outline: 2px solid var(--af-accent); ou
 .af-chars .af-bar {{ display: inline-block; width: 3.5rem; vertical-align: middle; margin-right: 0.35rem; }}
 .af-chars .af-waiting {{ color: var(--af-amber); }}
 
+/* A chart's reading key (ui.key): the term, then what it means, one line each. */
+.stHtml dl.af-key {{ display: grid; grid-template-columns: max-content 1fr; gap: 0.3rem 1rem; margin: 0.1rem 0 0;
+  font-size: 0.87rem; line-height: 1.45; max-width: 78ch; }}
+.af-key dt {{ font-weight: 600; color: var(--af-ink); }}
+.af-key dd {{ margin: 0; color: #3F5257; }}
+
 /* Alike / different lists on a candidate card. */
 .stHtml ul.af-pointlist {{ margin: 0.15rem 0 0; padding-left: 1.1rem; line-height: 1.45; }}
 .af-pointlist li {{ margin: 0.15rem 0; }}
@@ -103,6 +109,27 @@ a:focus-visible, button:focus-visible {{ outline: 2px solid var(--af-accent); ou
 .af-table th:first-child, .af-table td:first-child {{ padding-left: 0; }}
 .af-table th.af-num {{ text-align: right; }}
 
+/* A pick list: an st.radio in a container keyed picklist-*, drawn as rows. The label's ::after covers the whole row
+   (the caption too), so a click anywhere opens it; the arrow keys move between rows. The picked row is tinted and
+   bold, never only coloured. (Streamlit 1.67: radiogroup > option div > label[stRadioOption] + caption div.) */
+[class*="st-key-picklist"] [data-testid="stElementContainer"], [class*="st-key-picklist"] [data-testid="stRadio"] {{
+  width: 100% !important; }}
+[class*="st-key-picklist"] [data-testid="stRadioGroup"] {{ gap: 0; flex-wrap: nowrap; width: 100%; }}
+[class*="st-key-picklist"] [data-testid="stRadioGroup"] > div {{ position: relative; width: 100%; margin: 0;
+  padding: 0.45rem 0.65rem; border-bottom: 1px solid #E6ECEE; border-radius: 4px; cursor: pointer; }}
+[class*="st-key-picklist"] [data-testid="stRadioOption"] {{ width: 100%; cursor: pointer; }}
+[class*="st-key-picklist"] [data-testid="stRadioOption"]::after {{ content: ""; position: absolute; inset: 0;
+  z-index: 1; }}
+[class*="st-key-picklist"] [data-testid="stRadioOption"] > div > div:not([data-testid]) {{ display: none; }}
+[class*="st-key-picklist"] [data-testid="stRadioCaption"] {{ padding-left: 0; margin: 0.05rem 0 0; }}
+[class*="st-key-picklist"] [data-testid="stRadioGroup"] > div:hover {{ background: var(--af-tint); }}
+[class*="st-key-picklist"] [data-testid="stRadioGroup"] > div[data-selected="true"] {{
+  background: rgba(11, 110, 128, .11); }}
+[class*="st-key-picklist"] [data-testid="stRadioGroup"] > div[data-selected="true"] [data-testid="stRadioOption"] p {{
+  font-weight: 600; }}
+[class*="st-key-picklist"] [data-testid="stRadioGroup"] > div:has(input:focus-visible) {{
+  outline: 2px solid var(--af-accent); outline-offset: -2px; }}
+
 /* A side panel that stays in view while a long list scrolls past it. */
 [data-testid="stLayoutWrapper"]:has(> [class*="st-key-sticky"]) {{ position: sticky; top: 3.75rem; }}
 
@@ -112,20 +139,25 @@ a:focus-visible, button:focus-visible {{ outline: 2px solid var(--af-accent); ou
 .af-step-body {{ color: var(--af-ink); margin: 0; line-height: 1.5; }}
 .af-step-note {{ color: var(--af-muted); font-size: 0.87rem; margin: 0.15rem 0 0; }}
 
-/* The model's second opinion (llm_rank.md): an add-on, so its own pale violet ground. */
-.st-key-second-opinion [data-testid="stExpander"] details {{ background: {SO_BG}; border-color: {SO_LINE}; }}
-.st-key-second-opinion [data-testid="stExpander"] summary {{ background: {SO_BG}; }}
-.af-so-meta {{ color: var(--af-muted); font-size: 0.87rem; margin: 0 0 0.6rem; line-height: 1.5; }}
-.af-so-row {{ display: grid; grid-template-columns: 1.4rem 9.5rem 9.5rem 1fr; gap: 0 0.6rem; align-items: baseline;
-  padding: 0.45rem 0.6rem; border-radius: 4px; margin: 0 0 0.3rem; line-height: 1.45; }}
+/* The AI's second opinion (llm_rank.md): an add-on, so its own pale violet ground. */
+.st-key-second-opinion {{ background: {SO_BG}; border-color: {SO_LINE} !important; }}
+.af-so-title {{ font-weight: 600; font-size: 1.05rem; margin: 0; }}
+.af-so-meta {{ color: var(--af-muted); font-size: 0.87rem; margin: 0.1rem 0 0.5rem; line-height: 1.5; max-width: 90ch; }}
+.af-so-stats {{ display: flex; flex-wrap: wrap; gap: 0.5rem 1.75rem; margin: 0 0 0.25rem; }}
+.af-so-stats div {{ display: flex; flex-direction: column; }}
+.af-so-stats b {{ font-size: 1.15rem; font-weight: 600; line-height: 1.2; }}
+.af-so-stats span {{ font-size: 0.78rem; color: var(--af-muted); }}
+.af-so-item {{ display: grid; grid-template-columns: 1.2rem 1fr; gap: 0.1rem 0.45rem; padding: 0.5rem 0.65rem;
+  border-radius: 4px; margin: 0.15rem 0 0.4rem; line-height: 1.45; }}
 .af-so-sym {{ font-weight: 600; text-align: center; }}
+.af-so-head {{ display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 0.75rem; }}
 .af-so-name {{ font-weight: 600; }}
-.af-so-ranks {{ color: #3F5257; font-size: 0.87rem; }}
-.af-so-kind {{ display: block; color: var(--af-muted); font-size: 0.75rem; font-weight: 400; }}
+.af-so-ranks {{ color: #3F5257; font-size: 0.82rem; }}
+.af-so-reason {{ grid-column: 2; font-size: 0.87rem; color: #3F5257; }}
+.af-so-line {{ font-size: 0.9rem; margin: 0.15rem 0 0.5rem; line-height: 1.6; }}
 .af-so-model {{ background: {SO_MODEL}; }}
 .af-so-score {{ background: {SO_SCORE}; }}
 .af-so-moved {{ background: {SO_MOVED}; }}
-.af-so-agree {{ font-size: 0.9rem; margin: 0.5rem 0 0.4rem; line-height: 1.6; }}
 .af-so-all summary {{ cursor: pointer; color: var(--af-accent); font-size: 0.87rem; margin: 0.4rem 0; }}
 .af-so-all table.af-table td {{ vertical-align: top; }}
 .af-so-all tr.af-so-model td {{ background: {SO_MODEL}; }}
@@ -218,7 +250,9 @@ def characteristics(rows, target_name):
         detail = esc(r["detail"])
         if r["status"] == "waiting":
             detail = f'<span class="af-waiting">{detail}</span>'
-        quote = (f'<details><summary>Quote</summary><blockquote>{esc(r["quote"])}</blockquote></details>'
+        tags, words = review.split_tags(r["quote"])  # "[derived, verify each date] ..." -> the words, tags apart
+        tagline = f'<span class="af-src-detail">{esc(", ".join(tags))}</span>' if tags else ""
+        quote = (f'<details><summary>Quote</summary><blockquote>{esc(words)}</blockquote>{tagline}</details>'
                  if r["quote"] else "")
         analog = esc(r["analog"]) if r["analog"] != "none" else '<span class="af-off">none</span>'
         body.append(f'<tr><td>{esc(cap(r["label"]))}</td><td>{esc(r["target"]) or "<span class=af-off>none</span>"}'
@@ -227,6 +261,12 @@ def characteristics(rows, target_name):
     st.html('<table class="af-table af-chars"><tr><th>Characteristic</th>'
             f"<th>{esc(target_name)}</th><th>This analog</th><th>Score × weight</th><th>Data</th></tr>"
             f'{"".join(body)}</table>')
+
+
+def key(pairs):
+    """A chart's reading key: short (term, what it means) lines, as a compact grid."""
+    rows = "".join(f"<dt>{esc(k)}</dt><dd>{esc(v)}</dd>" for k, v in pairs)
+    st.html(f'<dl class="af-key">{rows}</dl>')
 
 
 def points(label, items, small=False):
@@ -256,6 +296,26 @@ def badge(kind, key, where=st):
     where.badge(label, color=color, icon=icon)
 
 
+# A quote's leading tag (review.split_tags) as a badge. "verify ..." asks the reviewer to do something, so it takes the
+# accent, the colour kept for actions; the others describe the value and stay gray.
+VERIFY_HELP = {"verify each date": "Each date comes from Drugs@FDA's approval history: open the source and check every "
+                                   "one before you approve.",
+               "verify": "Taken from a statement made before launch: check it against the source before you "
+                         "approve."}
+
+
+def tag_badge(tag, source_type="", where=st):
+    t = str(tag).strip()
+    low = t.lower()
+    if low.startswith("verify"):
+        where.badge(t[:1].upper() + t[1:], color="primary", icon=":material/task_alt:",
+                    help=VERIFY_HELP.get(low, "Check this against the source before you approve."))
+    elif low == "derived" and "derived" in str(source_type).lower():
+        return  # the source badge already says "Derived from ..."
+    else:
+        where.badge(t[:1].upper() + t[1:], color="gray")
+
+
 LABEL_GAP = 0.04  # share of peak between two line-end names: about one 11 px line on the curve page's 420 px chart
 
 
@@ -280,49 +340,138 @@ def share(value, bounded=False):
     return f"{'≤ ' if bounded else ''}{value:.2f}"
 
 
-# --- the AI's second opinion (llm_rank.md); on screen: "AI" for the model, "recommender" for the score ---------------------------------------------------------------------
+# --- the AI's second opinion (llm_rank.md); on screen: "AI" for the model, "recommender" for the score ---------------
 
-# kind -> (symbol, row class, words); each row carries its symbol and words too, so color is never the only signal
-SO_KINDS = {"moved down": ("▼", "af-so-moved", "AI ranks it lower"),
-            "moved up": ("▲", "af-so-moved", "AI ranks it higher"),
-            "model only": ("+", "af-so-model", "AI's pick only"),
-            "score only": ("−", "af-so-score", "recommender's pick only"),
-            "agrees": ("", "", "")}
+# kind -> (symbol, row class, words, line colour); each item carries its symbol and words too, so colour is never the
+# only signal. Lines: gray agrees, amber moved, blue AI only, teal recommender only (the row tints' strong forms).
+SO_KINDS = {"model only": ("+", "af-so-model", "AI's pick only", "#257DE0"),
+            "moved up": ("\u25b2", "af-so-moved", "AI ranks it higher", AMBER),
+            "moved down": ("\u25bc", "af-so-moved", "AI ranks it lower", AMBER),
+            "score only": ("\u2212", "af-so-score", "recommender's pick only", ACCENT),
+            "agrees": ("=", "", "within 2 places", "#93A6AC")}
 
 
 def _rank(r):
-    import pandas as pd
-    return "–" if pd.isna(r) else f"#{int(r)}"
+    return "\u2013" if pandas.isna(r) else f"#{int(r)}"
+
+
+def so_stats(summary):
+    """The comparison in three figures: the two top lists' overlap and the rank correlation."""
+    rho = "n/a" if summary["spearman"] is None else f"{summary['spearman']:+.2f}"
+    cells = [(f"{summary['overlap_top_k']} / {summary['top_k']}", f"in both top {summary['top_k']}s"),
+             (f"{summary['overlap_top_n']} / {summary['n']}", f"in both top {summary['n']}s"),
+             (rho, "rank correlation of the AI's picks")]
+    return ('<div class="af-so-stats">' + "".join(f"<div><b>{esc(v)}</b><span>{esc(k)}</span></div>"
+                                                  for v, k in cells) + "</div>")
+
+
+def rank_chart(table, names, n):
+    """The two rankings as a slope chart: the recommender's top n on the left, the AI's on the right, a line joining
+    each analog (colour and dash by kind; hover for both ranks and the AI's reason). An analog in only one top n
+    leaves the other side from a row below #n. table: llm_rank.compare's."""
+    import altair as alt
+    out = n + 1.6
+    rows = []
+    for r in table.itertuples(index=False):
+        sym, _, words, _ = SO_KINDS[r.kind]
+        name = names.get(r.analog_id, r.analog_id)
+        model = None if pandas.isna(r.model_rank) else int(r.model_rank)
+        common = {"analog": name, "how": words[:1].upper() + words[1:], "rec": _rank(r.score_rank),
+                  "ai": f"#{model}" if model else f"not in its top {n}", "reason": r.reason or "",
+                  "similarity": round(float(r.similarity), 2)}
+        rows.append({**common, "side": 0, "y": int(r.score_rank) if r.score_rank <= n else out,
+                     "label": f"#{int(r.score_rank)}  {name}" if r.score_rank <= n else ""})
+        rows.append({**common, "side": 1, "y": model or out, "label": f"{name}  #{model}" if model else ""})
+    df = pandas.DataFrame(rows)
+    order = [k for k in SO_KINDS if k in set(table.kind)]
+    hows = [SO_KINDS[k][2][:1].upper() + SO_KINDS[k][2][1:] for k in order]
+    legend = alt.Legend(title=None, orient="bottom", direction="horizontal", columns=2, symbolType="stroke",
+                        symbolStrokeWidth=2.5, symbolSize=200, labelFontSize=11, labelColor="#3F5257")
+    scale = alt.Scale(domain=hows, range=[SO_KINDS[k][3] for k in order])
+    color = alt.Color("how:N", scale=scale, legend=legend)
+    dash = alt.StrokeDash("how:N", scale=alt.Scale(domain=hows, range=[[4, 3] if k in ("model only", "score only")
+                                                                       else [1, 0] for k in order]), legend=legend)
+    x = alt.X("side:Q", scale=alt.Scale(domain=[-1.15, 2.15]), axis=None)
+    y = alt.Y("y:Q", scale=alt.Scale(domain=[out + 0.6, -0.4]), axis=None)
+    hover = alt.selection_point(name="so_hover", fields=["analog"], on="pointerover", clear="pointerout")
+    faded = alt.condition(hover, alt.value(1), alt.value(0.18))
+    tip = [alt.Tooltip("analog:N", title="Analog"), alt.Tooltip("how:N", title="How"),
+           alt.Tooltip("rec:N", title="Recommender"), alt.Tooltip("ai:N", title="AI"),
+           alt.Tooltip("similarity:Q", title="Similarity", format=".2f"), alt.Tooltip("reason:N", title="AI's reason")]
+    base = alt.Chart(df)
+    lines = base.mark_line(strokeWidth=2.25).encode(x=x, y=y, detail="analog:N", color=color, strokeDash=dash,
+                                                     opacity=faded)
+    dots = base.mark_circle(size=55).encode(x=x, y=y, color=alt.Color("how:N", scale=scale, legend=None),
+                                            opacity=faded, tooltip=tip)
+    hit = base.mark_line(strokeWidth=12, opacity=0.001).encode(x=x, y=y, detail="analog:N",
+                                                               tooltip=tip).add_params(hover)
+    text = base.transform_filter(alt.datum.label != "")
+    left = text.transform_filter(alt.datum.side == 0).mark_text(align="right", dx=-9, fontSize=12,
+                                                                color=INK).encode(x=x, y=y, text="label:N",
+                                                                                   opacity=faded)
+    right = text.transform_filter(alt.datum.side == 1).mark_text(align="left", dx=9, fontSize=12,
+                                                                 color=INK).encode(x=x, y=y, text="label:N",
+                                                                                    opacity=faded)
+    marks = pandas.DataFrame({"side": [0, 1], "y": [-0.4, -0.4], "label": ["Recommender", "AI"]})
+    heads = alt.Chart(marks).mark_text(fontSize=11, fontWeight=600, color=MUTED, baseline="top").encode(
+        x=x, y=y, text="label:N")
+    below = []
+    if (df.side.eq(0) & df.y.eq(out)).any():
+        below.append({"side": 0, "y": out, "label": f"below #{n}"})
+    if (df.side.eq(1) & df.y.eq(out)).any():
+        below.append({"side": 1, "y": out, "label": "not picked"})
+    layers = [lines, dots, left, right, heads]
+    if below:
+        layers.append(alt.Chart(pandas.DataFrame(below)).mark_text(fontSize=11, fontStyle="italic", color=MUTED,
+                                                                   align="center", dy=14).encode(x=x, y=y,
+                                                                                                 text="label:N"))
+    return alt.layer(*layers, hit).properties(height=int(24 * (n + 3)), background="transparent").configure_view(
+        strokeWidth=0)
 
 
 def second_opinion(table, names, n):
-    """HTML for the comparison, in ranking order: where the model differs (one tinted row each, its reason in full), what
-    both agree on (one line), and the full side-by-side table behind a disclosure. table: llm_rank.compare's."""
-    rows = table  # by ranking: the model's picks in its order, then the score's other picks in theirs (compare)
-    differ = rows[rows.kind != "agrees"]
-    out = ['<div class="af-label">Where it differs</div>' if len(differ) else
-           '<div class="af-label">No differences: both top lists hold the same analogs, within 2 places</div>']
-    for r in differ.itertuples(index=False):
-        sym, cls, words = SO_KINDS[r.kind]
-        model = f"AI {_rank(r.model_rank)}" if r.kind != "score only" else "AI: not picked"
-        reason = esc(r.reason) if r.reason else f'<span class="af-muted">Not in the AI\'s top {n}.</span>'
-        out.append(f'<div class="af-so-row {cls}"><span class="af-so-sym" aria-hidden="true">{sym}</span>'
-                   f'<span class="af-so-name">{esc(names.get(r.analog_id, r.analog_id))}'
-                   f'<span class="af-so-kind">{words}</span></span>'
-                   f'<span class="af-so-ranks">recommender {_rank(r.score_rank)} → {model}</span><span>{reason}</span></div>')
-    agree = rows[rows.kind == "agrees"].sort_values("score_rank")
+    """HTML for where the two rankings differ, grouped: what the AI would add, what it ranks differently (each with
+    its reason in full), the recommender's picks it left out and what both rank alike (one line each), then the full
+    side-by-side table behind a disclosure. table: llm_rank.compare's, in ranking order."""
+    def item(r):
+        sym, cls, words, _ = SO_KINDS[r.kind]
+        model = f"AI {_rank(r.model_rank)}"
+        ranks = f"recommender {_rank(r.score_rank)} \u2192 {model}"
+        return (f'<div class="af-so-item {cls}"><span class="af-so-sym" aria-hidden="true">{sym}</span>'
+                f'<div class="af-so-head"><span class="af-so-name">{esc(names.get(r.analog_id, r.analog_id))}'
+                f'</span><span class="af-so-ranks">{ranks} \u00b7 {esc(words)}</span></div>'
+                f'<div class="af-so-reason">{esc(r.reason)}</div></div>')
+
+    out = []
+    groups = [("The AI would add", table[table.kind == "model only"]),
+              ("Ranked differently", table[table.kind.isin(["moved up", "moved down"])])]
+    for title, rows in groups:
+        if len(rows):
+            out.append(f'<div class="af-label">{esc(title)} ({len(rows)})</div>')
+            out += [item(r) for r in rows.itertuples(index=False)]
+    left_out = table[table.kind == "score only"].sort_values("score_rank")
+    if len(left_out):
+        out.append(f'<div class="af-label">Not in the AI\'s top {n} ({len(left_out)})</div><p class="af-so-line">'
+                   '<span class="af-so-sym" aria-hidden="true">\u2212</span> '
+                   + " \u00b7 ".join(f"{esc(names.get(a, a))} <span class=\"af-muted\">{_rank(s)}</span>"
+                                    for a, s in zip(left_out.analog_id, left_out.score_rank))
+                   + ' <span class="af-muted">(recommender\'s ranks)</span></p>')
+    agree = table[table.kind == "agrees"].sort_values("score_rank")
     if len(agree):
-        out.append('<p class="af-so-agree"><span class="af-label" style="display:inline">Agrees on&nbsp;</span> '
-                   + " · ".join(f"{esc(names.get(a, a))} <span class=\"af-muted\">{_rank(s)} / {_rank(m)}</span>"
-                                for a, s, m in zip(agree.analog_id, agree.score_rank, agree.model_rank))
+        out.append(f'<div class="af-label">Both rank alike ({len(agree)})</div><p class="af-so-line">'
+                   + " \u00b7 ".join(f"{esc(names.get(a, a))} <span class=\"af-muted\">{_rank(s)} / {_rank(m)}</span>"
+                                    for a, s, m in zip(agree.analog_id, agree.score_rank, agree.model_rank))
                    + ' <span class="af-muted">(recommender / AI)</span></p>')
+    if not len(table[table.kind != "agrees"]):
+        out.insert(0, '<p class="af-so-line">No differences: both top lists hold the same analogs, within 2 '
+                      "places.</p>")
     body = "".join(
         f'<tr class="{SO_KINDS[r.kind][1]}"><td>{SO_KINDS[r.kind][0]}</td>'
         f"<td>{esc(names.get(r.analog_id, r.analog_id))}</td><td class=\"af-num\">{_rank(r.score_rank)}</td>"
         f'<td class="af-num">{_rank(r.model_rank)}</td><td class="af-num">{r.similarity:.2f}</td>'
         f"<td>{esc(r.reason)}</td></tr>"
-        for r in rows.itertuples(index=False))
-    out.append(f'<details class="af-so-all"><summary>Full side-by-side table ({len(rows)} rows)</summary>'
+        for r in table.itertuples(index=False))
+    out.append(f'<details class="af-so-all"><summary>Full side-by-side table ({len(table)} rows)</summary>'
                '<table class="af-table"><tr><th></th><th>Analog</th><th class="af-num">Recommender</th>'
                '<th class="af-num">AI</th><th class="af-num">Similarity</th><th>AI\'s reason</th></tr>'
                f"{body}</table></details>")

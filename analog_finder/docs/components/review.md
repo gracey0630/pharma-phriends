@@ -4,7 +4,7 @@ Purpose: a person approves, edits or rejects each unapproved evidence row before
 Input: `data/reference/analog_evidence.csv` (every row; [Shared contracts](../../../docs/implementation_plan.md#shared-contracts), evidence row), the work queue (step 10) for the scenario's order, the reviewer's name (typed in the app).
 
 Output:
-- `research/review.py`: `load(path)` → every row with its row number and a fingerprint; `to_review(evidence, order)` → the unapproved rows in review order; `decide(path, row, seen, decision, reviewer, ...)` → writes one decision to the file, or raises `ReviewError` and changes nothing.
+- `research/review.py`: `load(path)` → every row with its row number and a fingerprint; `to_review(evidence, order)` → the unapproved rows in review order; `decide(path, row, seen, decision, reviewer, ...)` → writes one decision to the file, or raises `ReviewError` and changes nothing. For the page only (the file is unchanged): `split_tags(quote)` → (the leading bracket's tags, e.g. `["derived", "verify each date"]`, and the quote without them), shown as badges; `reviewer_notes(notes)` → the `;`-separated notes without the agent's "N paid label checks" bookkeeping (2026-12-09, the team's feedback).
 - The same rows in `analog_evidence.csv`, updated: `approved` = `true` or `rejected`, `approved_by`, `approved_at`, and `notes` (what the reviewer changed or why they rejected). Every other line stays byte for byte.
 - `streamlit run analog_finder/app/Home.py`: the Review label reads page (`app/views/review.py`), with the Overview's label-evidence row (what's waiting). Screen and design: [app.md](app.md).
 

@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pandas as pd
 import streamlit as st
+import yaml
 
 from analog_finder import io
 from analog_finder.app import demo
@@ -56,8 +57,53 @@ def mode():
     return m if m in MODES else "demo"
 
 
+# --- drugs: the scenario files (analog_finder/scenarios/, plus the ones the Drug profile page saved) -------------
+
+def drugs_dir():
+    """Where the Drug profile page saves a drug: the demo sandbox (demo.drugs_dir), or analog_finder/scenarios/ with
+    Team files, where the CLI runs it and the team commits it. Tests point it at a temp folder (`drugs_dir`)."""
+    if st.session_state.get("drugs_dir"):
+        return Path(st.session_state["drugs_dir"])
+    return demo.drugs_dir() if mode() == "demo" else io.SCENARIOS_DIR
+
+
+def _dirs():
+    """The folders holding drugs: the team's scenarios first, then drugs_dir() when it's another folder."""
+    out, saved = [io.SCENARIOS_DIR], drugs_dir()
+    if saved.resolve() != io.SCENARIOS_DIR.resolve():
+        out.append(saved)
+    return out
+
+
 def scenarios():
-    return sorted(p.stem for p in io.SCENARIOS_DIR.glob("*.yaml"))
+    """Every drug this data mode can open: Torevia and the team's other scenario files, and the drugs saved here."""
+    return sorted({p.stem for d in _dirs() if d.is_dir() for p in d.glob("*.yaml")})
+
+
+def scenario_dir(name):
+    """The folder holding <name>.yaml (the team's scenarios win a clash, which drugs.save refuses anyway)."""
+    for d in _dirs():
+        if (d / f"{name}.yaml").exists():
+            return d
+    return io.SCENARIOS_DIR
+
+
+def scenario_path(name):
+    return scenario_dir(name) / f"{name}.yaml"
+
+
+def scenario_spec(name=None):
+    """The drug's scenario file as a dict (io.load_scenario, from the folder that holds it)."""
+    name = name or scenario()
+    return io.load_scenario(name, scenario_dir(name))
+
+
+def drug_label(name):
+    """The drug's name for lists (its `name:`), or the file name if the file can't be read."""
+    try:
+        return str(scenario_spec(name).get("name") or name.title())
+    except (OSError, ValueError, yaml.YAMLError):
+        return name
 
 
 def scenario():
@@ -81,7 +127,7 @@ def scenarios_out(name):
     """The folder holding <scenario>/analog_recommendations.csv etc. for this data mode."""
     if st.session_state.get("scenario_out"):
         return Path(st.session_state["scenario_out"])
-    committed = io.load_config(name)["paths"]["scenarios_out"]
+    committed = io.load_config(name, scenarios_dir=scenario_dir(name))["paths"]["scenarios_out"]
     return demo.scenarios_dir(committed, name) if mode() == "demo" else committed
 
 
@@ -109,9 +155,9 @@ class Finder:
 
 
 @st.cache_resource(show_spinner="Scoring the candidates...", max_entries=8)
-def _finder(name, evidence_dir, stamp):
-    cfg = io.load_config(name)
-    target = load_target(name)
+def _finder(name, scenarios_dir, profile_stamp, evidence_dir, stamp):
+    cfg = io.load_config(name, scenarios_dir=scenarios_dir)
+    target = load_target(name, scenarios_dir)
     tables = io.load_tables(cfg["paths"]["processed"])
     cands = filters.candidates(tables, target, cfg["filters"], top_k=cfg["top_k"])
     evidence = io.load_approved_evidence(evidence_dir)
@@ -125,11 +171,13 @@ def _finder(name, evidence_dir, stamp):
 
 
 def finder(name=None):
-    """The scored candidates for the scenario, rebuilt when the evidence file changes (an approval)."""
+    """The scored candidates for the scenario, rebuilt when the evidence file changes (an approval) or the drug's
+    profile does (saved on the Drug profile page)."""
     name = name or scenario()
-    ev = evidence_path()
+    ev, profile = evidence_path(), scenario_path(name)
     stamp = ev.stat().st_mtime_ns if ev.exists() else 0
-    return _finder(name, str(ev.parent), stamp)
+    return _finder(name, str(profile.parent), profile.stat().st_mtime_ns if profile.exists() else 0,
+                   str(ev.parent), stamp)
 
 
 # --- summary cards ------------------------------------------------------------------------------------------------
@@ -370,7 +418,7 @@ def overrides(name, confirmed):
                     if str(r.override_weight).strip() != "":
                         found[r.analog_id] = {"weight": float(r.override_weight), "reason": r.override_reason}
         else:
-            found = dict(io.load_scenario(name).get("weight_overrides") or {})
+            found = dict(scenario_spec(name).get("weight_overrides") or {})
         st.session_state[key] = found
     return st.session_state[key]
 

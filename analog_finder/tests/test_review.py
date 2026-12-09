@@ -240,7 +240,7 @@ def open_row(run_app, evfile, analog, field, **session):
 def test_review_page_lists_the_waiting_rows(run_app, evfile):
     at = run_app("views/review.py", evfile)
     assert not at.exception
-    assert len(at.dataframe[0].value) == 4                                         # the 4 waiting rows
+    assert len(at.radio[0].options) == 4                                           # the 4 waiting rows
     assert len(at.get("form")) == 1                                                # one row open at a time
 
 
@@ -385,3 +385,46 @@ def test_review_page_resets_an_edited_quote(run_app, evfile):
     at.button(key=f"approve-{row}").click().run()
     r = rec(evfile, "latuda_oral", "line_of_therapy")
     assert r["status"] == "approved" and r["quote"] == original and r["quote_check"] == "verbatim"
+
+
+# --- tags and notes as the reviewer sees them (team feedback, 2026-12-09) ----------------------------------------
+
+@pytest.mark.parametrize("quote, tags, text", [
+    ("[derived, verify each date] approved for the same indication before launch: Abilify (2002-11-15)",
+     ["derived", "verify each date"], "approved for the same indication before launch: Abilify (2002-11-15)"),
+    ("[excerpt, verify] Taltz is expected to be available", ["excerpt", "verify"], "Taltz is expected to be available"),
+    ("LATUDA is indicated for schizophrenia [see Clinical Studies]", [],
+     "LATUDA is indicated for schizophrenia [see Clinical Studies]"),
+    ("", [], ""),
+])
+def test_split_tags(quote, tags, text):
+    assert review.split_tags(quote) == (tags, text)
+
+
+def test_reviewer_notes_leave_out_the_paid_label_checks():
+    notes = ("suggested by 2 searches and the model, checked in Drugs@FDA; 2 paid label checks; check Fanapt: ANDA "
+             "approved 2016-11-28, no generic dispensed (SDUD)")
+    assert review.reviewer_notes(notes) == [
+        "suggested by 2 searches and the model, checked in Drugs@FDA",
+        "check Fanapt: ANDA approved 2016-11-28, no generic dispensed (SDUD)"]
+    assert review.reviewer_notes("1 paid label check") == [] and review.reviewer_notes("") == []
+
+
+def test_review_page_shows_the_tags_as_badges_not_in_the_quote(run_app, evfile):
+    """The derived count's tags: the source badge says "Derived from ...", "Verify each date" is an action badge in
+    the accent colour, and the quote starts at its words."""
+    with open(evfile, "a", encoding="utf-8") as f:
+        f.write("lybalvi_oral,n_competitors_at_launch,1,\"[derived, verify each date] approved for the same indication "
+                "before launch: Caplyta (2019-12-20)\",https://www.accessdata.fda.gov/y,derived from FDA approval "
+                "history and labels,agent:gemini,2026-12-08,false,,not_checked,,\"suggested by 2 searches; 1 paid "
+                "label checks\"\n")
+    at = open_row(run_app, evfile, "lybalvi", "n_competitors_at_launch")
+    assert not at.exception
+    badges = {b.proto.body for b in at.markdown if "color-badge" in str(b.proto.body) or ":" in str(b.proto.body)}
+    text = " ".join(badges)
+    assert "Derived from FDA approval history and labels" in text
+    assert ":primary-badge[:material/task_alt: Verify each date]" in text
+    assert "[Derived]" not in text                                                  # folded into the source badge
+    html = " ".join(h.proto.body for h in at.get("html"))
+    assert "<blockquote>approved for the same indication before launch: Caplyta" in html
+    assert "paid label check" not in html and "suggested by 2 searches" in html
