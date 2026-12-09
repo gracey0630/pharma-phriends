@@ -1,7 +1,8 @@
 """Analog Finder app, the entry point. Run from the repo root:  streamlit run analog_finder/app/Home.py
 
 Sets up the page, the logo, the shared sidebar (scenario, your name, data) and the navigation, then runs the page.
-The role (state.role, set at launch with ANALOG_FINDER_ROLE) decides the pages. Forecaster, in this order:
+The app opens on Sign in (views/sign_in.py: your name and your view) unless ANALOG_FINDER_ROLE fixes the role; the
+role (state.role) decides the pages, and "Switch role" in the sidebar signs out. Forecaster, in this order:
   Find analogs        the similarity ranking: confirm or reject, cards     views/finder.py   (lands here)
   Uptake curve        the similarity-weighted curve, weights, Bass fits    views/curve.py
   Overview            where the forecast stands and what's waiting         views/overview.py
@@ -33,7 +34,10 @@ st.logo(str(HERE / "static" / "logo.svg"), icon_image=str(HERE / "static" / "mar
 ui.style()
 
 role = state.role()
-if role == "reviewer":  # a label reviewer sees the review queue only (state.role)
+if role is None:  # not signed in: the sign-in screen only (decisions.md 2026-12-09)
+    page = st.navigation([st.Page(HERE / "views" / "sign_in.py", title="Sign in", icon=":material/login:",
+                                  default=True)], position="hidden")
+elif role == "reviewer":  # a label reviewer sees the review queue only (state.role)
     page = st.navigation([st.Page(HERE / "views" / "review.py", title="Review label reads",
                                   icon=":material/fact_check:", url_path="review", default=True)],
                          position="hidden")
@@ -51,8 +55,28 @@ else:  # the forecaster lands on the similarity ranking; label review is there t
                                    url_path="backtest")],
     })
 
+def switch_role():
+    """Sign out: back to the sign-in screen, with the name kept for it (the sidebar's name field isn't drawn there,
+    so Streamlit would drop its value)."""
+    st.session_state["last_name"] = st.session_state.get("reviewer", "")
+    st.session_state.pop("role", None)
+
+
+if role is None:
+    with st.sidebar:
+        st.caption("Sign in to start.")
+    page.run()
+    st.stop()
+
 st.session_state.setdefault("data_mode", state.default_mode())
 with st.sidebar:
+    with st.container(horizontal=True, vertical_alignment="center", gap="small"):
+        who = ui.esc(state.reviewer() or "no name yet")
+        st.html(f'<span class="af-muted" style="font-size:.85rem">Signed in as <b>{who}</b> · '
+                f"{state.ROLES[role]}</span>")
+        if state.fixed_role() is None:  # a fixed role (ANALOG_FINDER_ROLE) can't be switched
+            st.button("Switch role", icon=":material/logout:", type="tertiary", key="switch-role",
+                      on_click=switch_role)
     if role == "reviewer":
         st.caption("Label review: check each value against its quote and source.")
     else:  # the drug being forecast isn't shown to a label reviewer
