@@ -1,9 +1,10 @@
 """The leadership memo: a short PDF of the analog work for one scenario, for the memo and final presentation (user
 journey: leadership "see the analog set, the ceiling and trajectory assumptions, and the illustrative curve").
 
-Page 1: the drug, the uptake curve (weighted, band, each analog, the typical-drug curve) and the year 1/2/3/5 table.
+Page 1: the caveats ("Read before using", first, so they're read before the numbers), the drug, the uptake curve
+(weighted, band, each analog, the typical-drug curve) and the year 1/2/3/5 table.
 Page 2 on: the confirmed analogs and why (their summary card's "alike" points), the rejected ones with reasons, the
-approved label evidence with quotes and links, and the caveats.
+approved label evidence with quotes and links.
 
 Built with matplotlib only (already pinned), so no new dependency. Pure function of its inputs; the app's curve page
 gathers them (app/state.py, memo_inputs) and offers the download.
@@ -167,6 +168,10 @@ def build_pdf(m: MemoInputs) -> bytes:
                size=9, color=MUTED, gap=0.05)
         w.rule()
 
+        w.heading("Read before using")
+        for c in list(m.caveats) + [EVALUATION_NOTE]:
+            w.text(f"• {c}", size=8.3, gap=0.02)
+
         w.heading("The drug")
         for label, value in m.profile:
             if value not in (None, ""):
@@ -177,7 +182,9 @@ def build_pdf(m: MemoInputs) -> bytes:
                 w.text(value, size=8.5, indent=1.6)
 
         w.heading("Uptake curve")
-        w.chart(m)
+        # The caveats now come first, so a long drug profile can leave too little room: shrink the chart (not below
+        # 2.4 in) rather than leave the year table alone on page 2. 1.35 in = its caption and the table.
+        w.chart(m, height=max(2.4, min(3.3, w.y - (MARGIN + 0.2) - 0.1 - 1.35)))
         w.text("Teal: similarity-weighted average of the confirmed analogs; shaded: their range; grey: each analog; "
                "dashed: the typical drug (median of every usable analog in the route group). Where an analog has no "
                "data for a quarter, the average uses those that do.", size=7.5, color=MUTED, gap=0.08)
@@ -215,9 +222,6 @@ def build_pdf(m: MemoInputs) -> bytes:
             w.text("No approved label reads for these analogs yet: they were matched on indication text and class only.",
                    size=8.5, color=MUTED)
 
-        w.heading("Read before using")
-        for c in list(m.caveats) + [EVALUATION_NOTE]:
-            w.text(f"• {c}", size=8.3, gap=0.02)
         w.close()
     return buf.getvalue()
 

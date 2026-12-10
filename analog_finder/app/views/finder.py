@@ -150,8 +150,8 @@ def candidate(analog_id):
 
 def blind_panel(table, summary):
     """The AI's second opinion, as an add-on on its own pale violet ground (the toggle already makes it opt-in): the
-    agreement in three figures, the two rankings as a slope chart, and where they differ with the AI's reasons. On
-    screen the model is "the AI" and the similarity score "the recommender"."""
+    agreement in three figures, the two rankings as a slope chart across the panel, and below it where they differ
+    with the AI's reasons. On screen the model is "the AI" and the similarity score "the recommender"."""
     with st.container(border=True, key="second-opinion"):
         with st.container(horizontal=True, vertical_alignment="center", gap="small"):
             st.html('<p class="af-so-title">AI second opinion</p>', width="content")
@@ -161,11 +161,8 @@ def blind_panel(table, summary):
                 f"{summary['n_candidates']} candidates from the drug information alone (class, route and form, "
                 "indication at approval), without the recommender's scores. You decide on the recommender's list "
                 "below.</p>" + ui.so_stats(summary))
-        chart, differ = st.columns([1.05, 1], gap="medium")
-        with chart:
-            st.altair_chart(ui.rank_chart(table, drug, summary["n"]), width="stretch")
-        with differ, st.container(height=int(24 * (summary["n"] + 3)), border=False):
-            st.html(ui.second_opinion(table, drug, summary["n"]))
+        st.altair_chart(ui.rank_chart(table, drug, summary["n"]), width="stretch")   # full width, to be readable
+        st.html(ui.second_opinion(table, drug, summary["n"]))
         if blind.problems:
             st.caption("Dropped from the AI's answer: " + "; ".join(blind.problems))
 

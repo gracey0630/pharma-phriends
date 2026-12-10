@@ -365,9 +365,12 @@ def so_stats(summary):
                                                   for v, k in cells) + "</div>")
 
 
+ROW_PX = 38   # the slope chart's height per rank: room for 14 px names without crowding (2026-12-10: was 24)
+
+
 def rank_chart(table, names, n):
-    """The two rankings as a slope chart: the recommender's top n on the left, the AI's on the right, a line joining
-    each analog (colour and dash by kind; hover for both ranks and the AI's reason). An analog in only one top n
+    """The two rankings as a slope chart, the full width of the panel: the recommender's top n on the left, the AI's
+    on the right, a line joining each analog (colour and dash by kind; hover for both ranks and the AI's reason). An analog in only one top n
     leaves the other side from a row below #n. table: llm_rank.compare's."""
     import altair as alt
     out = n + 1.6
@@ -385,13 +388,14 @@ def rank_chart(table, names, n):
     df = pandas.DataFrame(rows)
     order = [k for k in SO_KINDS if k in set(table.kind)]
     hows = [SO_KINDS[k][2][:1].upper() + SO_KINDS[k][2][1:] for k in order]
-    legend = alt.Legend(title=None, orient="bottom", direction="horizontal", columns=2, symbolType="stroke",
-                        symbolStrokeWidth=2.5, symbolSize=200, labelFontSize=11, labelColor="#3F5257")
+    legend = alt.Legend(title=None, orient="bottom", direction="horizontal", columns=4, symbolType="stroke",
+                        symbolStrokeWidth=3, symbolSize=300, labelFontSize=13, labelColor="#3F5257",
+                        columnPadding=24, padding=12)
     scale = alt.Scale(domain=hows, range=[SO_KINDS[k][3] for k in order])
     color = alt.Color("how:N", scale=scale, legend=legend)
     dash = alt.StrokeDash("how:N", scale=alt.Scale(domain=hows, range=[[4, 3] if k in ("model only", "score only")
                                                                        else [1, 0] for k in order]), legend=legend)
-    x = alt.X("side:Q", scale=alt.Scale(domain=[-1.15, 2.15]), axis=None)
+    x = alt.X("side:Q", scale=alt.Scale(domain=[-0.8, 1.8]), axis=None)
     y = alt.Y("y:Q", scale=alt.Scale(domain=[out + 0.6, -0.4]), axis=None)
     hover = alt.selection_point(name="so_hover", fields=["analog"], on="pointerover", clear="pointerout")
     faded = alt.condition(hover, alt.value(1), alt.value(0.18))
@@ -399,21 +403,21 @@ def rank_chart(table, names, n):
            alt.Tooltip("rec:N", title="Recommender"), alt.Tooltip("ai:N", title="AI"),
            alt.Tooltip("similarity:Q", title="Similarity", format=".2f"), alt.Tooltip("reason:N", title="AI's reason")]
     base = alt.Chart(df)
-    lines = base.mark_line(strokeWidth=2.25).encode(x=x, y=y, detail="analog:N", color=color, strokeDash=dash,
+    lines = base.mark_line(strokeWidth=2.75).encode(x=x, y=y, detail="analog:N", color=color, strokeDash=dash,
                                                      opacity=faded)
-    dots = base.mark_circle(size=55).encode(x=x, y=y, color=alt.Color("how:N", scale=scale, legend=None),
+    dots = base.mark_circle(size=90).encode(x=x, y=y, color=alt.Color("how:N", scale=scale, legend=None),
                                             opacity=faded, tooltip=tip)
-    hit = base.mark_line(strokeWidth=12, opacity=0.001).encode(x=x, y=y, detail="analog:N",
+    hit = base.mark_line(strokeWidth=16, opacity=0.001).encode(x=x, y=y, detail="analog:N",
                                                                tooltip=tip).add_params(hover)
     text = base.transform_filter(alt.datum.label != "")
-    left = text.transform_filter(alt.datum.side == 0).mark_text(align="right", dx=-9, fontSize=12,
+    left = text.transform_filter(alt.datum.side == 0).mark_text(align="right", dx=-12, fontSize=14,
                                                                 color=INK).encode(x=x, y=y, text="label:N",
                                                                                    opacity=faded)
-    right = text.transform_filter(alt.datum.side == 1).mark_text(align="left", dx=9, fontSize=12,
+    right = text.transform_filter(alt.datum.side == 1).mark_text(align="left", dx=12, fontSize=14,
                                                                  color=INK).encode(x=x, y=y, text="label:N",
                                                                                     opacity=faded)
     marks = pandas.DataFrame({"side": [0, 1], "y": [-0.4, -0.4], "label": ["Recommender", "AI"]})
-    heads = alt.Chart(marks).mark_text(fontSize=11, fontWeight=600, color=MUTED, baseline="top").encode(
+    heads = alt.Chart(marks).mark_text(fontSize=13, fontWeight=600, color=MUTED, baseline="top").encode(
         x=x, y=y, text="label:N")
     below = []
     if (df.side.eq(0) & df.y.eq(out)).any():
@@ -422,10 +426,10 @@ def rank_chart(table, names, n):
         below.append({"side": 1, "y": out, "label": "not picked"})
     layers = [lines, dots, left, right, heads]
     if below:
-        layers.append(alt.Chart(pandas.DataFrame(below)).mark_text(fontSize=11, fontStyle="italic", color=MUTED,
-                                                                   align="center", dy=14).encode(x=x, y=y,
+        layers.append(alt.Chart(pandas.DataFrame(below)).mark_text(fontSize=13, fontStyle="italic", color=MUTED,
+                                                                   align="center", dy=18).encode(x=x, y=y,
                                                                                                  text="label:N"))
-    return alt.layer(*layers, hit).properties(height=int(24 * (n + 3)), background="transparent").configure_view(
+    return alt.layer(*layers, hit).properties(height=int(ROW_PX * (n + 3)), background="transparent").configure_view(
         strokeWidth=0)
 
 
