@@ -160,11 +160,38 @@ def blind_panel(table, summary):
         st.html(f'<p class="af-so-meta">{ui.esc(blind.model)} picked its top {summary["n"]} of '
                 f"{summary['n_candidates']} candidates from the drug information alone (class, route and form, "
                 "indication at approval), without the recommender's scores. You decide on the recommender's list "
-                "below.</p>" + ui.so_stats(summary))
+                "below; under Details you can add one of the AI's own picks to it.</p>" + ui.so_stats(summary))
         st.altair_chart(ui.rank_chart(table, drug, summary["n"]), width="stretch")   # full width, to be readable
-        st.html(ui.second_opinion(table, drug, summary["n"]))
-        if blind.problems:
-            st.caption("Dropped from the AI's answer: " + "; ".join(blind.problems))
+        # The figures and the chart say whether they agree; the rest waits behind one disclosure, so To decide stays
+        # near the top of the page (2026-12-11)
+        with st.expander(ui.so_details_label(table, summary["n"]), icon=":material/list:"):
+            adds = table[table.kind == "model only"]
+            if len(adds):
+                st.html(f'<div class="af-label">The AI would add ({len(adds)})</div>')
+                for r in adds.itertuples(index=False):
+                    card, action = st.columns([5, 1.4], vertical_alignment="center")
+                    card.html(ui.so_card(r, drug))
+                    with action:
+                        add_button(r.analog_id)
+            st.html(ui.second_opinion(table, drug, summary["n"], add_cards=False))
+            if blind.problems:
+                st.caption("Dropped from the AI's answer: " + "; ".join(blind.problems))
+
+
+def add_button(analog_id):
+    """An AI pick not shown yet can be added to To decide (loop.add; decisions.md 2026-12-11): the forecaster
+    decides, and the recommender's ranking and its replacements don't change. Otherwise, where it is now."""
+    where = q.state.get(analog_id)
+    if where == "pending":
+        if st.button("Add to To decide", key=f"so-add-{analog_id}", icon=":material/add:", width="stretch",
+                     disabled=not who,
+                     help="Type your name in the sidebar first." if not who else
+                          "Shows it with the candidates you're deciding on, to confirm or reject like the others. "
+                          "The recommender's ranking doesn't change."):
+            act(lambda: q.add(analog_id, by=who), f"Added {drug[analog_id]} to To decide")
+    else:
+        st.caption({"shown": "In To decide", "confirmed": "Confirmed", "rejected": "Rejected: restore it under "
+                    "Rejected"}.get(where, "Not a candidate"))
 
 
 if compared is not None:  # full width, above the columns: in the left one the chart's legend and reasons were cramped

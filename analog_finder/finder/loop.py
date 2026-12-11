@@ -22,6 +22,7 @@ REJECT_REASONS = {
     "other": "other",
 }
 RESTORED = "restored"
+ADDED = "added from the AI second opinion"  # a `shown` row's reason when the forecaster adds an AI pick (add)
 
 
 class LoopError(ValueError):
@@ -123,6 +124,13 @@ class CandidateQueue:
         """Bring a rejected analog back as a shown candidate."""
         self._expect(analog_id, "rejected")
         self._show(analog_id, RESTORED, by)
+
+    def add(self, analog_id, reason=ADDED, by=""):
+        """Show a candidate not shown yet, out of rank order, because the forecaster asked for it (e.g. one the AI's
+        second opinion picked; decisions.md 2026-12-11). Logged as `shown` with the reason; the ranking and the
+        replacements after a rejection are unchanged."""
+        self._expect(analog_id, "pending")
+        self._show(analog_id, reason, by)
 
     def auto_confirm(self, by="auto"):
         """Confirm every open candidate (the top k on a fresh queue)."""

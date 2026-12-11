@@ -263,6 +263,35 @@ def test_finder_blind_ranking_toggle(run_app, team_evidence, monkeypatch):
     assert at.toggle(key="llm_rank_on").label == "Show second opinion"
 
 
+def test_second_opinion_details_and_adding_an_ai_pick(run_app, team_evidence, tmp_path):
+    """The differences wait behind one Details disclosure; an AI pick outside the recommender's top 10 has a card with
+    a badge (no symbol) and "Add to To decide", which shows it to decide, logged, without changing the ranking."""
+    top5 = shown(run_app("views/finder.py", team_evidence))
+    pick = "viibryd_oral"                                                        # the recommender's #11 for Torevia
+    answer = {"ranking": [{"analog_id": a, "reason": "Same disease."} for a in top5]
+              + [{"analog_id": pick, "reason": "Psychiatric, once daily."}]}
+    session = dict(rank_llm_fixtures={"blind_ranking": answer}, llm_rank_on=True)
+    at = run_app("views/finder.py", team_evidence, **session)
+    assert not at.exception and pick not in shown(at)
+    [details] = [e for e in at.expander if e.label.startswith("Details: ")]
+    assert details.label.startswith("Details: 1 the AI would add") and "the full table" in details.label
+    html = " ".join(h.proto.body for h in at.get("html"))
+    assert "The AI would add (1)" in html and "recommender #11 → AI #6" in html
+    assert '<span class="af-so-badge" style="color:#257DE0">AI&#x27;s pick only</span>' in html
+    assert 'class="af-so-sym"' not in html.split("Not in the AI")[0]               # no symbols on the cards
+
+    at = run_app("views/finder.py", team_evidence, **session)                     # no name: can't add
+    assert at.button(key=f"so-add-{pick}").disabled
+    at = run_app("views/finder.py", team_evidence, reviewer="Gabrielle", **session)
+    at = at.button(key=f"so-add-{pick}").click().run()
+    assert not at.exception and shown(at) == top5 + [pick]                         # to decide, after the top 5
+    assert "Added Viibryd to To decide" in at.toast[0].value
+    assert "In To decide" in [c.value for c in at.caption]
+    log = pd.read_csv(tmp_path / "scenarios_out" / "torevia" / "analog_recommendations.csv")
+    assert log.iloc[-1][["analog_id", "decision", "rank", "reason", "decided_by"]].tolist() == \
+        [pick, "shown", 11, "added from the AI second opinion", "Gabrielle"]
+
+
 def test_rank_chart_joins_each_analog_across_the_two_rankings():
     """The second opinion's slope chart: the recommender's top n on the left, the AI's on the right, one line per
     analog; one in a single top n leaves the other side from the row below #n, dashed."""
