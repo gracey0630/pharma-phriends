@@ -89,6 +89,7 @@ new = bool(st.session_state.get("drug_new"))
 spec = {} if new else state.scenario_spec(name)
 v = dict(spec.get("target") or {})
 in_app = drugs.made_in_app(spec)
+editable = not new and state.editable(name)  # saved here, in this data mode's folder: "Save changes" writes there
 
 ui.header("Drug profile",
           "Describe the drug you're forecasting, or pick one you saved. Find analogs ranks past launches by how "
@@ -222,23 +223,22 @@ with main:
                 save_new = st.form_submit_button("Save drug", type="primary", icon=":material/save:",
                                                  disabled=not who)
             else:
-                if in_app:
+                if editable:
                     save = st.form_submit_button("Save changes", type="primary", icon=":material/save:",
                                                  disabled=not who)
                 save_new = st.form_submit_button("Save as a new drug", icon=":material/library_add:",
-                                                 type="secondary" if in_app else "primary", disabled=not who)
+                                                 type="secondary" if editable else "primary", disabled=not who)
         if not who:
             st.caption(":material/badge: Type your name in the sidebar to save: it's saved with the drug.")
         elif not new and not in_app:
             st.caption(f"{state.drug_label(name)}'s file is the team's, written by hand: save your changes as a new "
                        "drug with another brand name.")
-
     if save or save_new:
         try:
             out = drugs.build(form, who, base=None if new else spec)
-            if save:
+            if save:  # only offered when editable: the drug is in this data mode's folder
                 slug = name
-                drugs.save(out, state.scenario_dir(name), slug, overwrite=True)
+                drugs.save(out, state.drugs_dir(), slug, overwrite=True)
             else:
                 slug = drugs.slug(form["name"])
                 drugs.save(out, state.drugs_dir(), slug, taken=state.scenarios())
@@ -262,5 +262,6 @@ with main:
                           on_click=st.session_state.__setitem__, args=("drug_delete", name))
         if st.session_state.get("drug_delete") == name and state.deletable(name):
             confirm_delete(name)  # open until Delete, Cancel or closed (a flag, so it holds across reruns)
-        if in_app and not state.deletable(name):
-            st.caption("Saved with Team files: switch the data mode to Team files to delete it.")
+        if in_app and not editable:
+            st.caption("Saved with Team files: switch the data mode to Team files to change or delete it. Here you "
+                       "can save your changes as a new drug.")

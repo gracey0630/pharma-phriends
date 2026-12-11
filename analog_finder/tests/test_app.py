@@ -502,6 +502,30 @@ def test_a_drug_made_in_the_app_can_be_deleted_after_a_confirm(run_app, team_evi
     assert "Zepra XR" not in at.sidebar.selectbox(key="drug_box").options
 
 
+def test_demo_data_never_saves_over_a_team_files_drug(run_app, team_evidence, tmp_path, monkeypatch):
+    """A drug saved with Team files, opened in Demo data: no "Save changes" or delete (PR #34 review), so the demo
+    can't rewrite the team's file; "Save as a new drug" stays."""
+    from analog_finder import io
+    from analog_finder.app import drugs
+    team = tmp_path / "team_scenarios"                                              # stands in for the team's folder
+    team.mkdir()
+    shutil.copy(io.SCENARIOS_DIR / "torevia.yaml", team)
+    spec = drugs.build({"name": "Zepra", "indication": "ZEPRA is indicated for the treatment of schizophrenia in "
+                        "adults.", "class_narrow": "N05AX Other antipsychotics", "route_group": "oral"}, "Grace")
+    drugs.save(spec, team, "zepra")
+    before = (team / "zepra.yaml").read_bytes()
+    monkeypatch.setattr(io, "SCENARIOS_DIR", team)
+    at = run_app("views/drug.py", team_evidence, reviewer="Joshua", scenario_name="zepra")   # demo, drugs_dir: tmp
+    assert not at.exception and at.subheader[1].value == "Zepra"
+    labels = [b.label for b in at.button]
+    assert "Save changes" not in labels and "Save as a new drug" in labels
+    assert not [b for b in at.button if b.key == "drug-delete"]
+    assert any("switch the data mode to Team files to change or delete it" in c.value for c in at.caption)
+    at = [b for b in at.button if b.label == "Save as a new drug"][0].click().run()   # same name: refused
+    assert not at.exception and "exists already" in at.error[0].value
+    assert (team / "zepra.yaml").read_bytes() == before                             # the team's file is untouched
+
+
 def test_saving_a_drug_needs_a_name_and_the_required_fields(run_app, team_evidence, tmp_path):
     at = run_app("views/drug.py", team_evidence)
     assert all(b.disabled for b in at.button if str(b.label).startswith("Save"))

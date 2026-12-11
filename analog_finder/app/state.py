@@ -98,13 +98,16 @@ def scenario_spec(name=None):
     return io.load_scenario(name, scenario_dir(name))
 
 
-def deletable(name):
-    """True when the page may delete the drug: the app saved it, in this data mode's folder (so Demo data never
-    deletes a Team-files drug, and the team's hand-written files are never deleted)."""
+def editable(name):
+    """True when the page may change or delete the drug in place: the app saved it, in this data mode's folder (so
+    Demo data never rewrites or deletes a Team-files drug, and the team's hand-written files are never touched)."""
     try:
         return scenario_dir(name).resolve() == drugs_dir().resolve() and drugs.made_in_app(scenario_spec(name))
     except (OSError, ValueError, yaml.YAMLError):
         return False
+
+
+deletable = editable  # the same rule: what may be saved over may be deleted
 
 
 def delete_drug(name):
