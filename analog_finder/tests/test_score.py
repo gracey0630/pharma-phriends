@@ -169,6 +169,9 @@ def test_seed_categories_agree_with_their_quotes():
     ("every 12 weeks (after weeks 0 and 4)", 1 / 12), ("every 2 weeks (weekly loading, weeks 0-2)", 0.5),
     ("once daily, 21 days on / 7 days off", 7), ("once weekly", 1), ("every other day", 3.5),
     ("monthly", 7 / 30.44), ("as needed", None), (None, None),
+    # digits: the bare "daily" used to read these as once daily
+    ("3 times daily", 21), ("4 times a day", 28), ("2 times per day", 14), ("2 times weekly", 2),
+    ("3 times daily (after titration)", 21),
 ])
 def test_doses_per_week(text, per_week):
     got = score.doses_per_week(text)

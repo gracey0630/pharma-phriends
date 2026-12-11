@@ -114,6 +114,15 @@ def test_memo_without_evidence_or_rejections_says_so(finder_tables):
     assert "No approved label reads" in text and "Considered and rejected" not in text
 
 
+def test_memo_accuracy_note_follows_use_evidence(finder_tables):
+    """decisions.md 2026-12-11: with evidence on, the memo says the evaluation didn't measure label-read matching."""
+    def text(on):
+        pdf = memo.build_pdf(_memo_inputs(finder_tables, use_evidence=on))
+        return " ".join(p.extract_text() for p in PdfReader(stdio.BytesIO(pdf)).pages).replace("\n", " ")
+    assert "hasn't measured yet" in text(True)
+    assert "hasn't measured yet" not in text(False) and "are the next test" in text(False)
+
+
 def test_memo_flows_onto_more_pages_when_long(finder_tables):
     many = [("Oone", "Line of therapy", "any", "quote " * 60, "") for _ in range(30)]
     r = PdfReader(stdio.BytesIO(memo.build_pdf(_memo_inputs(finder_tables, evidence=many))))

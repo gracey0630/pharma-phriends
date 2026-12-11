@@ -11,7 +11,9 @@ from analog_finder.app import demo
 
 ROOT = Path(__file__).resolve().parents[2]
 EVIDENCE = ROOT / "data" / "reference" / "analog_evidence.csv"
-COMMITTED = ROOT / "data" / "scenarios" / "torevia"
+# The worked Torevia session (Nuplazid rejected; Rexulti, Vraylar, Caplyta, Latuda, Lybalvi confirmed), replayed by the
+# CLI with evidence on (decisions.md 2026-12-11). data/scenarios/torevia/ is no longer committed: the app starts empty.
+COMMITTED = Path(__file__).resolve().parent / "fixtures" / "scenarios" / "torevia"
 
 
 @pytest.fixture
@@ -73,7 +75,7 @@ def test_confirm_three_then_the_curve_is_saved(run_app, team_evidence, tmp_path)
     assert not at.exception
     out = tmp_path / "scenarios_out" / "torevia"
     w = pd.read_csv(out / "analog_weights.csv")
-    assert list(w.analog_id) == picked and w.weight.sum() == pytest.approx(1)
+    assert list(w.analog_id) == picked and w.weight.sum() == pytest.approx(1, abs=1e-5)       # 6-decimal file
     assert len(pd.read_csv(out / "uptake_curve.csv")) == 21                          # Q0-Q20
 
 
@@ -401,7 +403,9 @@ def test_each_characteristic_shows_its_data(run_app, team_evidence):
     assert "FDA&#x27;s novel drug approvals list" in html or "FDA's novel drug approvals list" in html
     assert "NLM RxClass, WHO ATC level 4" in html
     assert "Label read from the original FDA label" in html
-    assert "Not counted yet" in " ".join(c.value for c in at.caption)               # use_evidence is off
+    captions = " ".join(c.value for c in at.caption)
+    assert "Not counted yet" not in captions                                     # use_evidence is on (2026-12-11)
+    assert "approved by Grace Yoon" in html                  # the reviewed reads behind the top 5 (2026-12-11)
 
 
 def test_check_reads_opens_the_review_page_on_that_analog(run_app, team_evidence):

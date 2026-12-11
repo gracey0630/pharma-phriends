@@ -187,7 +187,7 @@ with main:
         form["dosing_frequency"] = b.selectbox(
             "Dosing frequency", dose_opts, index=dose_opts.index(dose) if dose else None,
             key=f"{kp}-dosing_frequency", accept_new_options=True, placeholder="e.g. once daily",
-            help="Used in matching once label reads count: compared as doses per week.")
+            help="Used in matching: compared as doses per week with each analog's approved label read.")
         form["days_supply"] = c.number_input("Days supply", min_value=1, max_value=365, step=1,
                                              value=int(v["days_supply"]) if v.get("days_supply") else None,
                                              key=f"{kp}-days_supply")
@@ -197,13 +197,13 @@ with main:
             "Line of therapy (label basis)", list(LINE_CATEGORIES), format_func=LINES.get,
             default=v.get("line_of_therapy") or None, key=f"{kp}-line_of_therapy",
             help="What the label says about prior therapy: first (untreated patients only), later (after prior "
-                 "therapy), any (no requirement), not stated. Used in matching once label reads count.")
+                 "therapy), any (no requirement), not stated. Used in matching against each analog's approved label read.")
         a, b, c = st.columns([1, 1, 1], vertical_alignment="bottom")
         form["n_competitors_at_launch"] = a.number_input(
             "Competitors at launch", min_value=0, step=1, key=f"{kp}-n_competitors_at_launch",
             value=int(v["n_competitors_at_launch"]) if v.get("n_competitors_at_launch") is not None else None,
             help="Branded novel drugs for the same indication and setting with no generic by launch. Order of entry "
-                 "is 1 + this. Used in matching once label reads count.")
+                 "is 1 + this. Used in matching against each analog's approved count.")
         form["expected_n_entrants"] = text("Expected eventual entrants", "expected_n_entrants", where=b,
                                            placeholder="e.g. 8-10")
         form["is_estimate"] = c.checkbox("Pre-launch estimates", value=bool(v.get("is_estimate", True)),

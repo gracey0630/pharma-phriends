@@ -7,7 +7,7 @@ Input: `data/processed/` and a scenario's config (filters, embedder, weights, `t
 Output: nothing saved. `backtest.run` returns the held-out target, its score table and candidates, the top 5 (auto-confirmed), weights, the predicted `uptake_curve`, the actual curve, the typical-drug curve (the analog left out) and the two errors.
 
 Decisions made:
-- **One row of the evaluation, in full.** Same target (`evaluate.target_for`: the analog's own indication, first ATC 4 code, route group, dosage form; no evidence), same filters with the analog held out, same scoring (`use_evidence: false`), top 5 auto-confirmed, same error (mean absolute gap in share of peak, Q0–Q12) for the finder and the typical drug. Tested: a backtest's errors equal that analog's row in `evaluate.run`.
+- **One row of the evaluation, in full.** Same target (`evaluate.target_for`: the analog's own indication, first ATC 4 code, route group, dosage form; no evidence), same filters with the analog held out, same scoring without evidence (`use_evidence=False` passed in, whatever `scoring.yaml` says, until step 15; decisions.md 2026-12-11), top 5 auto-confirmed, same error (mean absolute gap in share of peak, Q0–Q12) for the finder and the typical drug. Tested: a backtest's errors equal that analog's row in `evaluate.run`.
 - **Analogs offered:** usable, with all of Q0–Q12 (`evaluate.held_out_ids`); the page defaults to Caplyta.
 - **Auto-confirmed, not reviewed:** a forecaster would reject poor matches (Nuplazid), so a backtest is a floor on the finder. The page says so.
 - **All analogs, on request:** a button runs `evaluate.run` for the config's embedder (~20 s, cached per data build) and shows the median gaps and how often the finder is closer. Off by default so the page opens fast.
