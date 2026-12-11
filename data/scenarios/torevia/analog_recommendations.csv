@@ -1,9 +1,0 @@
-scenario,analog_id,rank,similarity,decision,reason,decided_by,decided_at
-torevia,rexulti_oral,1,0.876907,shown,,,2026-12-11T18:34:42+00:00
-torevia,vraylar_oral,2,0.838995,shown,,,2026-12-11T18:34:42+00:00
-torevia,nuplazid_oral,3,0.824633,shown,,,2026-12-11T18:34:42+00:00
-torevia,caplyta_oral,4,0.812467,shown,,,2026-12-11T18:34:42+00:00
-torevia,latuda_oral,5,0.764406,shown,,,2026-12-11T18:34:42+00:00
-torevia,rexulti_oral,1,0.876907,confirmed,,gt,2026-12-11T18:42:33+00:00
-torevia,vraylar_oral,2,0.838995,confirmed,,gt,2026-12-11T18:42:35+00:00
-torevia,nuplazid_oral,3,0.824633,confirmed,,gt,2026-12-11T18:42:36+00:00
