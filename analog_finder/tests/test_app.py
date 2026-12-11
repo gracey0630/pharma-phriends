@@ -276,6 +276,72 @@ def test_an_unknown_role_gets_the_smaller_view(monkeypatch):
     assert state.role() == "reviewer"
     monkeypatch.setenv("ANALOG_FINDER_ROLE", " Forecaster ")
     assert state.role() == "forecaster"
+    monkeypatch.setenv("ANALOG_FINDER_ROLE", "")
+    assert state.fixed_role() is None                                               # blank: each user signs in
+
+
+# --- sign in (decisions.md 2026-12-09) ----------------------------------------------------------------------------
+
+def page_text(at):
+    return " ".join([h.proto.body for h in at.get("html")] + [t.label for t in at.toggle]
+                    + [str(x.value) for x in at.markdown] + [str(x.value) for x in at.caption]
+                    + [str(x.value) for x in at.title] + [str(x.value) for x in at.subheader])
+
+
+def sign_in(at, name, role):
+    at.text_input(key="sign_in_name").input(name)
+    return at.button(key=f"sign-in-{role}").click().run()
+
+
+def test_the_app_opens_on_sign_in(team_evidence, tmp_path, monkeypatch):
+    monkeypatch.setenv("ANALOG_FINDER_ROLE", "")
+    at = landing(team_evidence, tmp_path)
+    assert not at.exception and at.title[0].value == "Analog Finder"
+    assert "Torevia" not in page_text(at)                                           # a reviewer signs in here too
+    for page in ["views/finder.py", "views/review.py"]:
+        with pytest.raises(ValueError, match="Could not find a navigation page"):   # nothing else until signed in
+            at.switch_page(page)
+
+
+def test_signing_in_as_forecaster_opens_find_analogs(team_evidence, tmp_path, monkeypatch):
+    monkeypatch.setenv("ANALOG_FINDER_ROLE", "")
+    at = sign_in(landing(team_evidence, tmp_path), "Joshua", "forecaster")
+    assert not at.exception and at.title[0].value == "Find analogs"
+    assert at.sidebar.text_input(key="reviewer").value == "Joshua"                 # saved with each decision
+    assert at.button(key="switch-role")
+
+
+def test_signing_in_as_reviewer_opens_the_review_page_only(team_evidence, tmp_path, monkeypatch):
+    monkeypatch.setenv("ANALOG_FINDER_ROLE", "")
+    at = sign_in(landing(team_evidence, tmp_path), "Grace", "reviewer")
+    assert not at.exception and at.title[0].value == "Review label reads"
+    assert not at.sidebar.selectbox and "Torevia" not in page_text(at)
+    with pytest.raises(ValueError, match="Could not find a navigation page"):
+        at.switch_page("views/finder.py")
+
+
+def test_signing_in_needs_a_name(team_evidence, tmp_path, monkeypatch):
+    monkeypatch.setenv("ANALOG_FINDER_ROLE", "")
+    at = sign_in(landing(team_evidence, tmp_path), "  ", "forecaster")
+    assert not at.exception and at.title[0].value == "Analog Finder"
+    assert "Enter your name" in at.error[0].value
+
+
+def test_switch_role_goes_back_to_sign_in_with_the_name(team_evidence, tmp_path, monkeypatch):
+    monkeypatch.setenv("ANALOG_FINDER_ROLE", "")
+    at = sign_in(landing(team_evidence, tmp_path), "Joshua", "forecaster")
+    at = at.button(key="switch-role").click().run()
+    assert not at.exception and at.title[0].value == "Analog Finder"
+    assert at.text_input(key="sign_in_name").value == "Joshua"
+    at = sign_in(at, "Joshua", "reviewer")
+    assert at.title[0].value == "Review label reads"
+
+
+def test_a_fixed_role_skips_sign_in_and_cant_be_switched(team_evidence, tmp_path, monkeypatch):
+    monkeypatch.setenv("ANALOG_FINDER_ROLE", "reviewer")
+    at = landing(team_evidence, tmp_path, role="forecaster")                         # the fixed role wins
+    assert not at.exception and at.title[0].value == "Review label reads"
+    assert not [b for b in at.button if b.key == "switch-role"]
 
 
 def test_each_characteristic_shows_its_data(run_app, team_evidence):

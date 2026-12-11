@@ -197,6 +197,7 @@ def run_app(tmp_path):
         at.session_state["data_mode"] = "demo"
         at.session_state["evidence_path"] = str(evidence)
         at.session_state["scenario_out"] = str(scenario_out or tmp_path / "scenarios_out")
+        session.setdefault("role", "forecaster")  # signed in, so every page is registered (views/sign_in.py)
         for k, v in session.items():
             at.session_state[k] = v
         at.switch_page(page)

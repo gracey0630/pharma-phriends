@@ -27,13 +27,22 @@ ROLES = {"forecaster": "Forecaster", "reviewer": "Label reviewer"}
 
 # --- role ---------------------------------------------------------------------------------------------------------
 
-def role():
-    """Who this copy of the app is for, set where it's launched, never chosen in the app (decisions.md 2026-12-08):
-    ANALOG_FINDER_ROLE in the environment or .env. `reviewer` sees only Review label reads (a label reviewer needs
-    no forecasting context); `forecaster`, the default, sees every page. An unknown value falls to `reviewer`, the
-    smaller view. Not access control: anyone who can edit .env can change it; a login is a later extension."""
-    value = str(env("ANALOG_FINDER_ROLE", "forecaster") or "forecaster").strip().lower()
+def fixed_role():
+    """The role fixed where the app is launched (ANALOG_FINDER_ROLE in the environment or .env), or None when it's
+    blank: then each user chooses on the sign-in screen. An unknown value falls to `reviewer`, the smaller view."""
+    value = str(env("ANALOG_FINDER_ROLE", "") or "").strip().lower()
+    if not value:
+        return None
     return value if value in ROLES else "reviewer"
+
+
+def role():
+    """Who is using the app (decisions.md 2026-12-09, amends 2026-12-08): the fixed role if one is set, else the one
+    chosen on the sign-in screen (views/sign_in.py), else None (not signed in yet). `forecaster` sees every page;
+    `reviewer` sees only Review label reads, without the drug being forecast (a label reviewer needs no forecasting
+    context). Not access control: the demo asks no password; a login, where who you are decides the role, is the
+    real version."""
+    return fixed_role() or (st.session_state.get("role") if st.session_state.get("role") in ROLES else None)
 
 
 # --- data mode and paths ------------------------------------------------------------------------------------------
