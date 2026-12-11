@@ -167,11 +167,12 @@ def blind_panel(table, summary):
             st.caption("Dropped from the AI's answer: " + "; ".join(blind.problems))
 
 
+if compared is not None:  # full width, above the columns: in the left one the chart's legend and reasons were cramped
+    blind_panel(*compared)
+
 main, side = st.columns([1.9, 1], gap="large")
 
 with main:
-    if compared is not None:
-        blind_panel(*compared)
     if q.open:
         st.subheader(f"To decide ({len(q.open)})", anchor=False)
         if not who:
