@@ -10,7 +10,8 @@ and generic entry against Drugs@FDA and Medicaid. Their `extracted_by` is `agent
 their sources need SEC_USER_AGENT or a page a person found, so the real file's 4 waiting seed launch dates stand in.
 
 In demo mode the app works on a sandbox under data/cache/app_demo/ (gitignored): a copy of the real evidence file
-plus these rows, and the finder's decisions, seeded from the committed demo scenario. Resetting deletes it.
+plus these rows, the finder's decisions, seeded from the committed demo scenario, and the drugs saved on the Drug
+profile page. Resetting deletes it.
 
 Spec: analog_finder/docs/components/app.md
 """
@@ -118,6 +119,11 @@ def scenarios_dir(committed, scenario, sandbox=None):
             for f in src.glob("*.csv"):
                 shutil.copyfile(f, dst / f.name)
     return root
+
+
+def drugs_dir(sandbox=None):
+    """Where the Drug profile page saves drugs in demo mode (state.drugs_dir); Reset demo data deletes them."""
+    return Path(sandbox or SANDBOX) / "drugs"
 
 
 def reset(sandbox=None):

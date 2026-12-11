@@ -102,6 +102,8 @@ def test_memo_is_a_pdf_with_every_section(finder_tables):
               "Considered and rejected", "different indication", "Label evidence (approved)",
               "OONE is indicated for schizophrenia.", "Read before using", "leave-one-out"]:
         assert s in text, s
+    first = r.pages[0].extract_text()                                  # the caveats come first, before the numbers
+    assert "leave-one-out" in first and first.index("Read before using") < first.index("The drug")
     links = [a.get_object()["/A"]["/URI"] for p in r.pages for a in (p.get("/Annots") or [])]
     assert "https://www.accessdata.fda.gov/x.pdf" in links
 

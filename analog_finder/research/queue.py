@@ -130,14 +130,16 @@ def build_queue(tables, evidence, target=None, expected=(), fields=None, analogs
     return q.sort_values(["priority", "analog_id", "_f"]).drop(columns="_f").reset_index(drop=True)
 
 
-def for_scenario(scenario, tables=None, evidence=None, **kwargs):
-    """build_queue with the scenario's target and `expected_analogs`."""
+def for_scenario(scenario, tables=None, evidence=None, scenarios_dir=None, **kwargs):
+    """build_queue with the scenario's target and `expected_analogs`. scenarios_dir: where the scenario file is
+    (default analog_finder/scenarios/; the app's demo drugs are in its sandbox)."""
     from analog_finder.finder.target import load_target
-    cfg = io.load_config(scenario)
+    cfg = io.load_config(scenario, scenarios_dir=scenarios_dir)
     tables = tables if tables is not None else io.load_tables(cfg["paths"]["processed"], TABLES)
     evidence = evidence if evidence is not None else io.load_evidence(cfg["paths"]["reference"])
-    spec = io.load_scenario(scenario)
-    return build_queue(tables, evidence, load_target(scenario), spec.get("expected_analogs") or (), **kwargs)
+    spec = io.load_scenario(scenario, scenarios_dir)
+    return build_queue(tables, evidence, load_target(scenario, scenarios_dir), spec.get("expected_analogs") or (),
+                       **kwargs)
 
 
 def print_queue(q, out=sys.stdout, limit=None):

@@ -1,7 +1,8 @@
 """Review label reads (step 12): approve, edit or reject each label read waiting in analog_evidence.csv.
 
 A queue on the left, the selected read on the right: its value, the quote it rests on (with the source) and the
-agent's checks, then the decision. After a decision the next read in the queue opens.
+agent's checks, then the decision. After a decision the next read in the queue opens. The queue is a pick list
+(ui.py): click anywhere on a read to open it, or move with the arrow keys.
 
 The logic is in analog_finder/research/review.py; this page only shows rows and passes decisions on.
 Spec: analog_finder/docs/components/review.md (decisions) and app.md (screen)
@@ -14,7 +15,6 @@ ROOT = Path(__file__).resolve().parents[3]
 if str(ROOT) not in sys.path:  # streamlit puts only the app folder on the path
     sys.path.insert(0, str(ROOT))
 
-import pandas as pd  # noqa: E402
 import streamlit as st  # noqa: E402
 
 from analog_finder import io  # noqa: E402
@@ -28,10 +28,11 @@ SHORT = {"line_of_therapy": "Line of therapy", "n_competitors_at_launch": "Compe
 
 
 @st.cache_data(show_spinner="Ordering by the scenario's work queue...")
-def queue_order(scenario):
-    """analog_id -> queue priority for the scenario (rows then sort by priority, analog, field)."""
+def queue_order(scenario, scenarios_dir, stamp):
+    """analog_id -> queue priority for the scenario (rows then sort by priority, analog, field). stamp: the scenario
+    file's time, so an edited drug profile orders again."""
     from analog_finder.research import queue
-    q = queue.for_scenario(scenario)
+    q = queue.for_scenario(scenario, scenarios_dir=scenarios_dir)
     return q.groupby("analog_id").priority.min().to_dict()
 
 
@@ -52,7 +53,7 @@ def host(url):
 
 
 name = state.scenario()
-target_name = io.load_scenario(name).get("name", name.title())
+target_name = state.drug_label(name)
 path = state.evidence_path()
 ev = review.load(path)
 counts = review.counts(ev)
@@ -69,6 +70,7 @@ if "review_flash" in st.session_state:  # set by the last decision; shown before
     st.toast(st.session_state.pop("review_flash"), icon=":material/check_circle:")
 
 # --- filters ----------------------------------------------------------------------------------------------------
+st.session_state.update(st.session_state.pop("review_preset", None) or {})  # "Check this analog's label reads"
 bar = st.columns([2.1, 1.7, 1.3], vertical_alignment="bottom")
 st.session_state.setdefault("show", "waiting")  # a default here, not in the widget: Find analogs may set "all"
 show = bar[0].segmented_control(
@@ -89,7 +91,8 @@ if show == "waiting":
     order = {}
     if first:
         try:
-            order = queue_order(name)
+            profile = state.scenario_path(name)
+            order = queue_order(name, str(profile.parent), profile.stat().st_mtime_ns if profile.exists() else 0)
         except Exception as e:  # a scenario that can't build a queue shouldn't hide the rows
             st.warning(f"Couldn't order by the work queue: {e}")
     rows = review.to_review(ev, order)
@@ -115,31 +118,25 @@ if rows.empty:
 # --- queue (left) and the selected read (right) ------------------------------------------------------------------
 ids = list(rows.row)
 version = st.session_state.setdefault("review_version", 0)
-table_key = f"review-table-{version}-{show}-{','.join(fields)}-{analog.strip()}-{first}"
-picked = (st.session_state.get(table_key) or {}).get("selection", {}).get("rows", [])
-current = st.session_state.get("review_current")
-if picked and picked[0] < len(ids):
-    current = ids[picked[0]]
+# A new list (so it opens on review_current) when the filters change or after a decision
+list_key = f"review-list-{version}-{show}-{','.join(fields)}-{analog.strip()}-{first}"
+current = st.session_state.get(list_key, st.session_state.get("review_current"))
 if current not in ids:
     current = ids[0]
 st.session_state["review_current"] = current
 
-left, right = st.columns([1.15, 1.2], gap="large")
+left, right = st.columns([1, 1.35], gap="large")
 with left:
-    table = pd.DataFrame({
-        "Analog": rows.drug.values,
-        "Field": rows.field.map(lambda f: SHORT.get(f, f)).values,
-        "Value": rows.value.values,
-        "Quote": rows.quote_check.replace("", "not_checked").str.replace("_", " ").values,
-        "Status": rows.status.str.capitalize().values,
-    })
-    st.dataframe(table, key=table_key, on_select="rerun", selection_mode="single-row", hide_index=True,
-                 selection_default={"selection": {"rows": [ids.index(current)], "columns": []}},
-                 height=min(38 + 35 * len(table), 38 + 35 * 14),
-                 column_order=["Analog", "Field", "Value", "Status" if show == "all" else "Quote"],
-                 column_config={"Value": st.column_config.TextColumn(width=140),
-                                "Quote": st.column_config.TextColumn("Quote check")})
-    st.caption(f"{len(rows)} {'read' if len(rows) == 1 else 'reads'} · select a row to open it")
+    label, caption = {}, {}
+    for x in rows.itertuples(index=False):
+        label[x.row] = f"**{x.drug}** · {SHORT.get(x.field, x.field)}"
+        check = "quote " + (x.quote_check or "not_checked").replace("_", " ")
+        caption[x.row] = " · ".join([str(x.value) or "no value", x.status if show == "all" else check])
+    with st.container(key="picklist-review", height=min(8 + 62 * len(ids), 600)):
+        st.radio("Reads", ids, index=ids.index(current), key=list_key, format_func=label.get,
+                 captions=[caption[i] for i in ids], label_visibility="collapsed")
+    st.caption(f"{len(rows)} {'read' if len(rows) == 1 else 'reads'} · click a read to open it; "
+               "↑ ↓ move between them")
 
 r = rows[rows.row == current].iloc[0].to_dict()
 n = r["row"]
@@ -148,11 +145,15 @@ with right, st.container(border=True):
             f' · <span class="af-id">{ui.esc(r["analog_id"])}</span></div>')
     st.subheader(r["drug"], anchor=False)
     st.html(f'<div class="af-value">{ui.esc(r["value"]) or "<span class=af-muted>no value</span>"}</div>')
+    tags, quote_text = review.split_tags(r["quote"])  # "[derived, verify each date] ..." -> badges + the words
     with st.container(horizontal=True, gap="small"):
         ui.badge(ui.REVIEW_STATUS, r["status"])
         ui.badge(ui.QUOTE_CHECK, r["quote_check"])
         if r["source_type"]:
-            st.badge(r["source_type"], color="gray", icon=":material/description:")
+            st.badge(r["source_type"][:1].upper() + r["source_type"][1:], color="gray",
+                     icon=":material/description:")
+        for tag in tags:
+            ui.tag_badge(tag, r["source_type"])
     # Where the value came from and who read it, above the quote: opening the source is the reviewer's main step
     url = review.link(r["source_url"])
     source = " · ".join(x for x in [r["source_type"] or "Source", host(r["source_url"])] if x)
@@ -165,9 +166,8 @@ with right, st.container(border=True):
             st.badge("No usable source link", icon=":material/link_off:", color="red",
                      help=f"Not an http(s) link: {r['source_url']}" if r["source_url"] else "The row has no link.")
         ui.provenance(host(r["source_url"]) or source, r["extracted_by"], r["extracted_at"])
-    ui.excerpt(r["quote"], source, r["source_url"] or None)
-    if r["notes"]:
-        ui.points("Notes", [x.strip() for x in str(r["notes"]).split(";") if x.strip()])
+    ui.excerpt(quote_text, source, r["source_url"] or None)
+    ui.points("Notes", review.reviewer_notes(r["notes"]))
 
     if r["status"] != "waiting":
         st.caption(f"{r['status'].capitalize()} by {r['approved_by'] or 'unknown'}"
