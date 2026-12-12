@@ -105,7 +105,9 @@ with work:
             "- **Share of peak** is against each analog's Q0–Q28 peak. For recent launches without the full window it "
             "is an upper bound, shown as ≤.\n"
             "- **Label reads** (line of therapy, dosing, launch date, competitors) count only after a person approves "
-            "them, and only in matching once an evaluation shows they help.")
+            "them. Approved line of therapy, dosing and competitors count in matching (`use_evidence`, on since "
+            "2026-12-11, before an evaluation): analogs with matching reads score above analogs with none, and the "
+            "backtests don't use reads yet (plan step 15).")
 
 with profile:
     st.subheader("Drug profile", anchor=False)

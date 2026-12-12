@@ -37,7 +37,7 @@ The team agreed to every proposal for D1–D8. These are now the rules the code 
 | D5 | Curve weights | Weight = similarity score, normalized over the confirmed analogs. The forecaster can override a weight with a reason. |
 | D6 | Similarity | Hybrid score: RxBERT text similarity on a profile text, plus one score per structured feature, combined with weights users can set. *Amended 2026-11-18:* the text embedder is TF-IDF (step 9: RxBERT didn't beat it by the margin; `embedder` in `scoring.yaml`, decisions.md). |
 | D7 | Feature preferences | Preferences are the weights in that combination. Defaults sit in `config/scoring.yaml`; any scenario can override them. ATC class and area get low defaults (EDA: class medians don't beat the overall median). |
-| D8 | Evidence used in matching | Approved values only. FDA indication text and ATC class work now. Line of therapy, dosing and competitors count once approved. *Amended 2026-11-18:* they count only once an evaluation shows they help (`use_evidence` in `scoring.yaml`, off for now; decisions.md). |
+| D8 | Evidence used in matching | Approved values only. FDA indication text and ATC class work now. Line of therapy, dosing and competitors count once approved. *Amended 2026-11-18:* they count only once an evaluation shows they help (`use_evidence` in `scoring.yaml`; decisions.md). *Amended 2026-12-11:* on once Torevia's tier 1–2 reads were all decided, before the evaluation; step 15 compares on and off. |
 
 ## Folder layout and where data goes
 
@@ -404,7 +404,7 @@ The sums run over features that both the target and the analog have. A missing f
 
 #### Step 16. Final docs and demo
 
-**Builds:** `analog_finder/README.md` (how to run, contracts, links to component specs), `docs/status.md` current and a handoff note in `docs/log/`, committed demo outputs in `data/scenarios/torevia/`.
+**Builds:** `analog_finder/README.md` (how to run, contracts, links to component specs), `docs/status.md` current and a handoff note in `docs/log/`. No committed demo outputs (decisions.md 2026-12-11): the demo starts Torevia from an empty session, and the worked session is a test fixture (`analog_finder/tests/fixtures/scenarios/torevia/`).
 
 **Done when:** every check in Final verification passes on a fresh clone.
 
@@ -439,7 +439,7 @@ The finder counts as an improvement if its weighted curve predicts a held-out an
 - **Error:** mean absolute gap in share of peak, the same measure the EDA used.
 - **Baselines:** the median of all analogs, and the median of the held-out analog's ATC 4 class, both within the held-out analog's route group, the pool the finder picks from (decisions.md 2026-11-18; the EDA mixed routes: 0.174 vs 0.169 same-route).
 - **Comparisons:** TF-IDF (Step 8), structured features only (Step 8), RxBERT (Step 9). The results set the default weights in `scoring.yaml`.
-- **When it runs:** first in Step 8, again in Step 9, and again in Step 15 once Stage 1 covers the nervous-system pool. Structured features are thin until then, so early results will understate the hybrid score. Steps 8 and 9 run with `use_evidence` off (text and ATC class only); Step 15 compares on and off, and its result decides whether evidence is turned on.
+- **When it runs:** first in Step 8, again in Step 9, and again in Step 15 once Stage 1 covers the nervous-system pool. Structured features are thin until then, so early results will understate the hybrid score. Steps 8 and 9 run with `use_evidence` off (text and ATC class only); Step 15 compares on and off. Evidence was turned on before that (decisions.md 2026-12-11) and stays on unless it makes the average error worse on the analogs with approved reads; until step 15 the evaluation runs without evidence whatever the setting.
 
 ## Working agreements
 

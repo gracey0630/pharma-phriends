@@ -11,11 +11,12 @@ embedder: tfidf
 embedding_models:
   rxbert: seldas/rxbert-v1
 
-# Approved evidence in matching (D8): line of therapy, dosing and # competitors at launch. Off until an evaluation
-# shows it helps (decisions.md 2026-11-18): only a few analogs have approved values, so scoring them favours those
-# analogs for having data, not for being alike. Off = left out of the profile text (target and analogs) and of
-# the scores; approved evidence still loads for display.
-use_evidence: false
+# Approved evidence in matching (D8): line of therapy, dosing and # competitors at launch. On since 2026-12-11, once
+# every label read of Torevia's tier 1-2 analogs was reviewed (decisions.md 2026-12-11), before an evaluation: the
+# evaluation and backtests still match without evidence until step 15 compares on and off. Known effect: analogs
+# with approved reads that match the target score higher than ones with no reads (status.md). Off = left out of the
+# profile text (target and analogs) and of the scores; approved evidence still loads for display.
+use_evidence: true
 
 # Candidate cards (step 13): template | gemini | auto. template is built from the facts only and works offline;
 # auto uses Gemini when GEMINI_API_KEY is set, else the template; gemini without a key is an error.

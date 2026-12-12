@@ -26,7 +26,7 @@ Team project. Helps a pharma forecaster choose and defend two launch-forecast in
 - Indication, dosing and class come from the **original** approval label (Drugs@FDA ORIG), never DailyMed (current label)
 - Agent-extracted values are saved with quote + source link and need human approval before use; the agent fetches from the approved-source list only (data_sources.md) and never overwrites an approved row
 - The Analog Finder matches on approved evidence only. Ranking is deterministic; the language model writes summary cards and doesn't re-rank (D4)
-- Folders: `data/raw/<source>/` downloads, unchanged, plus a manifest (gitignored); `data/reference/` manual / approved tables; `data/processed/` tables built by code; `data/scenarios/<scenario>/` per-forecast outputs (committed for `torevia` only); `data/cache/` embedding cache (gitignored)
+- Folders: `data/raw/<source>/` downloads, unchanged, plus a manifest (gitignored); `data/reference/` manual / approved tables; `data/processed/` tables built by code; `data/scenarios/<scenario>/` per-forecast outputs (none committed: Torevia starts empty, its worked session is a test fixture; don't commit demo clicks); `data/cache/` embedding cache (gitignored)
 - Code: `pipeline/` builds the data; `analog_finder/` (planned) reads `data/processed/` and never changes the pipeline
 - Secrets in `.env` (gitignored); see `.env.example`
 

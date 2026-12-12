@@ -26,6 +26,17 @@ YEARS = {4: "Year 1", 8: "Year 2", 12: "Year 3", 20: "Year 5"}
 EVALUATION_NOTE = ("Accuracy: in the team's leave-one-out evaluation (decisions.md 2026-11-18), curves from matched "
                    "analogs were not yet closer to actual launches than the typical-drug curve, on average. Label "
                    "reads (line of therapy, competition, dosing) are the next test (plan step 15).")
+# With use_evidence on (decisions.md 2026-12-11) the analogs were matched on label reads too, which the evaluation
+# (text and class only) hasn't measured: the memo says so rather than lend this curve the evaluation's numbers.
+EVALUATION_NOTE_EVIDENCE = ("Accuracy: in the team's leave-one-out evaluation (decisions.md 2026-11-18), curves from "
+                            "analogs matched on indication text and class were not yet closer to actual launches "
+                            "than the typical-drug curve, on average. These analogs were also matched on approved "
+                            "label reads (line of therapy, competition, dosing), which the evaluation hasn't "
+                            "measured yet (plan step 15).")
+
+
+def evaluation_note(use_evidence):
+    return EVALUATION_NOTE_EVIDENCE if use_evidence else EVALUATION_NOTE
 
 ACCENT, GREY, INK, MUTED, RULE = "#0B6E80", "#93A6AC", "#17262B", "#5B6B70", "#C3CED2"   # app/ui.py palette
 W, H, MARGIN = 8.5, 11.0, 0.75          # US letter, inches
@@ -47,6 +58,7 @@ class MemoInputs:
     prepared_on: str = ""
     data_label: str = ""                # "Demo data" / "Team files"; shown on every page
     upper_bound: list = field(default_factory=list)  # drug names whose share of peak is an upper bound
+    use_evidence: bool = False          # config use_evidence when the analogs were matched (picks the accuracy note)
 
 
 def share(v, bounded=False):
@@ -169,7 +181,7 @@ def build_pdf(m: MemoInputs) -> bytes:
         w.rule()
 
         w.heading("Read before using")
-        for c in list(m.caveats) + [EVALUATION_NOTE]:
+        for c in list(m.caveats) + [evaluation_note(m.use_evidence)]:
             w.text(f"• {c}", size=8.3, gap=0.02)
 
         w.heading("The drug")

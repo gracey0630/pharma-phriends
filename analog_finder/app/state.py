@@ -528,4 +528,5 @@ def memo_inputs(fd, q, w, u, upper):
         rejected=pd.DataFrame(rej, columns=["drug_name", "rank", "reason"]), curve=u, typical=typical(fd),
         lines=lines[["drug_name", "q_since_launch", "share_of_peak"]], evidence=ev, caveats=list(curve.CAVEATS),
         prepared_by=reviewer(), prepared_on=date.today().isoformat(), data_label=MODES[mode()],
+        use_evidence=bool(fd.config["use_evidence"]),
         upper_bound=[c.drug_name[a] for a in q.confirmed if a in upper])
