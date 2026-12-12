@@ -138,8 +138,8 @@ def run(tables, cfg, analogs=None, embedders=None, progress=None, cache=None):
     """Per-analog errors: one row per held-out analog, an `error_<method>` column per method and baseline, plus
     `atc4_fallback`, `structured_fallback`, a top-5 list per method, `route_group` and `peak_confirmed`.
     embedders: names (default: config["embedder"]); cache: EmbeddingCache for fixed models (default: none)."""
-    if cfg.get("use_evidence"):
-        raise ValueError("use_evidence is on, but the evaluation builds targets without evidence (step 15 adds it)")
+    # Held-out targets are built without label reads (target_for), so every run matches on profile text and ATC
+    # class only, whatever config `use_evidence` says (decisions.md 2026-12-11); step 15 adds evidence.
     actual = actual_curves(tables)
     ids = held_out_ids(actual)
     if analogs:
@@ -258,8 +258,8 @@ def print_summary(summary, errors, out=sys.stdout, comparisons=()):
     if len(skipped):
         print(f"Skipped {len(skipped)}: " + "; ".join(f"{r.analog_id} ({r.skipped})" for r in skipped.itertuples()),
               file=out)
-    print("Matching on profile text and ATC class only (use_evidence off), so the hybrid score is understated "
-          "until label reads (step 15). Medicaid (SDUD) only.", file=out)
+    print("Matching on profile text and ATC class only: label reads aren't in backtests yet (step 15), even with "
+          "use_evidence on in the finder. Medicaid (SDUD) only.", file=out)
 
 
 def parse_args(argv=None):

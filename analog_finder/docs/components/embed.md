@@ -9,7 +9,7 @@ Depends on: steps 1–3; scikit-learn 1.9.1; for RxBERT, torch 2.15.0 and transf
 
 Decisions made:
 - **Template** (same for target and analogs): indication statement; class names (ATC 4, ATC 3, area); route and dosage form; then line of therapy, dosing and # competitors — approved values only for analogs (D8), the profile's values for the target. Example (Torevia): "the drug is indicated for the treatment of schizophrenia in adults. Class: Other antipsychotics. Broader class: ANTIPSYCHOTICS. Therapeutic area: NERVOUS SYSTEM. Route: oral. Dosage form: tablet. Line of therapy: …. Dosing: once daily. Competitors at launch: 5."
-- **Evidence sentences only with `use_evidence` on** (off for now, decisions.md 2026-11-18): line of therapy, dosing and # competitors are left out of both the target's and the analogs' text, so the seed 8 analogs don't match on them.
+- **Evidence sentences only with `use_evidence` on** (on since 2026-12-11, decisions.md; off 2026-11-18 to 2026-12-11): line of therapy, dosing and # competitors join both the target's and the analogs' text; off, they're left out of both.
 - **A missing value drops its sentence**, never "unknown" (which would make every incomplete profile look alike).
 - **Indication statement only:** of the NME-compilation text, only sentences mentioning "indicated" are kept (all of it if none do). Latuda's text adds trial and long-term-use boilerplate that halved its similarity to Torevia (0.17 → 0.40 with the trim).
 - **Brand names → "the drug"**, in the analog's own text and the target's, so a unique brand name never counts as a difference.

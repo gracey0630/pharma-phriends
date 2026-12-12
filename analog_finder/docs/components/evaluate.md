@@ -1,7 +1,7 @@
 # evaluate (steps 8 and 9)
 Purpose: test whether the finder predicts a launch better than a "typical drug" guess. Hold out one analog, let the finder pick its 5 analogs, and compare the weighted curve with what the held-out drug actually did in Q0–Q12 ([Evaluation](../../../docs/implementation_plan.md#evaluation)).
 
-Input: `io.load_tables()` (loaded once) and `io.load_config()`. `use_evidence` stays off, so every analog is matched on the same features (decisions.md 2026-11-18).
+Input: `io.load_tables()` (loaded once) and `io.load_config()`. Every analog is matched on text and ATC class only, whatever `use_evidence` says: held-out targets are built without label reads (`target_for`), and the report says so. Until 2026-12-11 `run` refused to run with `use_evidence` on; it was turned on in the finder then (decisions.md), and step 15 adds evidence here to compare on and off.
 
 Output: `python -m analog_finder.evaluate [--embedders tfidf rxbert]` prints one row per method and baseline, and with two embedders the paired comparison of the second against the config default. `--out <csv>` writes the per-analog errors (default `data/cache/evaluation/errors.csv`, gitignored); `--analogs <id> ...` runs a subset.
 

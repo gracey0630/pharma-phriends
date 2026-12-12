@@ -109,8 +109,8 @@ def evidence_copy(real_path, sandbox=None):
 
 
 def scenarios_dir(committed, scenario, sandbox=None):
-    """The demo copy of data/scenarios/: on first use for a scenario, seeded with its committed outputs (Torevia:
-    the forecaster-style session with Nuplazid rejected), so every page has something to show."""
+    """The demo copy of data/scenarios/: on first use for a scenario, seeded with its committed outputs, if any
+    (none for Torevia since 2026-12-11: the demo starts with nothing confirmed)."""
     root = Path(sandbox or SANDBOX) / "scenarios"
     src, dst = Path(committed) / scenario, root / scenario
     if not dst.exists():

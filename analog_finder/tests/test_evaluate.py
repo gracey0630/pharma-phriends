@@ -106,8 +106,15 @@ def test_run_leaves_each_analog_out_of_its_own_prediction(finder_tables, cfg):
 def test_run_checks_its_inputs(finder_tables, cfg):
     with pytest.raises(ValueError, match="not evaluated"):
         ev.run(finder_tables, cfg, analogs=["late_oral"])
-    with pytest.raises(ValueError, match="use_evidence"):
-        ev.run(finder_tables, {**cfg, "use_evidence": True})
+
+
+def test_run_ignores_use_evidence_until_step_15(finder_tables, cfg):
+    """Evidence on in the finder (decisions.md 2026-12-11): the evaluation still runs, on text and ATC class only,
+    so its numbers are the same either way."""
+    ids = ["o01_oral", "o02_oral"]
+    off = ev.run(finder_tables, {**cfg, "use_evidence": False}, analogs=ids)
+    on = ev.run(finder_tables, {**cfg, "use_evidence": True}, analogs=ids)
+    pd.testing.assert_frame_equal(off, on)
 
 
 def test_summary_rows_and_bootstrap():

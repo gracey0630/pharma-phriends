@@ -91,6 +91,8 @@ _DAILY = [(r"\bfour times (?:a |per )?day|\bfour times daily|\bqid\b", 28.0),
           (r"\bonce (?:a |per )?week|\bonce weekly|\bweekly\b|\bevery week\b", 1.0),
           (r"\bonce (?:a |per )?month|\bmonthly\b|\bevery month\b", 7 / 30.44)]
 _EVERY = re.compile(r"\bevery (\d+(?:\.\d+)?) (day|week|month)s?\b")
+# "3 times daily", "4 times a day", "2 times weekly": without this, the bare "daily" read them as once daily.
+_TIMES = re.compile(r"\b(\d+) times (?:(?:a |per )?(day|week)\b|(daily|weekly)\b)")
 
 
 def doses_per_week(text):
@@ -106,6 +108,10 @@ def doses_per_week(text):
     if m:
         n, unit = float(m.group(1)), m.group(2)
         hits.append((m.start(), {"day": 7 / n, "week": 1 / n, "month": 7 / (30.44 * n)}[unit]))
+    m = _TIMES.search(t)
+    if m:
+        unit = m.group(2) or m.group(3)
+        hits.append((m.start(), float(m.group(1)) * (7.0 if unit in ("day", "daily") else 1.0)))
     for pattern, per_week in _DAILY:
         m = re.search(pattern, t)
         if m:

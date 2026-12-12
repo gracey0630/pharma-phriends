@@ -43,7 +43,7 @@ work queue ──► for each analog ──► 3 readers ──► rows (approve
    **Search results are hints:** a suggested name counts only through the checks above. Search links are logged, never fetched (they're Google redirects the gate refuses). Launch dates don't use search (step 4).
 6. **Write:** appended to `analog_evidence.csv` with `approved=false`; existing rows never change; a run report goes to `data/raw/research/runs/`.
 7. **Review** (Review page in the app): approve, edit or reject; a rejected item returns to the queue.
-8. **Use:** approved values reach `analogs.csv`, `analog_features` and the finder. They count in matching only after step 15 (`use_evidence: false` today).
+8. **Use:** approved values reach `analogs.csv`, `analog_features` and the finder. They count in matching (`use_evidence: true` since 2026-12-11, decisions.md; step 15 checks it helps).
 
 **Rules:** every fetch goes through the gate; code checks every value, then a person approves it; search only suggests.
 
