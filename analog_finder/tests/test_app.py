@@ -281,7 +281,8 @@ def test_second_opinion_details_and_adding_an_ai_pick(run_app, team_evidence, tm
     html = " ".join(h.proto.body for h in at.get("html"))
     assert "The AI would add (1)" in html and f"recommender #{rank} → AI #6" in html
     assert '<span class="af-so-badge" style="color:#257DE0">AI&#x27;s pick only</span>' in html
-    assert 'class="af-so-sym"' not in html.split("Not in the AI")[0]               # no symbols on the cards
+    assert not [s for s in ("af-so-sym", "+", "▲", "▼", "−") if f">{s}<" in html or s != "+" and s in html]
+    assert "<th>How</th>" in html and "<td>AI&#x27;s pick only</td>" in html           # the table says it in words
 
     at = run_app("views/finder.py", team_evidence, **session)                     # no name: can't add
     assert at.button(key=f"so-add-{pick}").disabled
