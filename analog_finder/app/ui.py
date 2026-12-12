@@ -22,8 +22,9 @@ GREEN, AMBER, RED, VIOLET = "#1E7A4C", "#A35A08", "#B42318", "#5B4C9A"
 # ANALOG_EXTRA, never a cycled hue; the legend, end labels and hover still name them.
 ANALOG_COLORS = ["#257DE0", "#F47230", "#6A4CE2", "#F2A600", "#EC4647"]
 ANALOG_EXTRA = "#93A6AC"
-# The model's second opinion: a pale violet panel; rows tinted blue (model only), teal (score only), amber (moved)
-SO_BG, SO_LINE, SO_MODEL, SO_SCORE, SO_MOVED = "#F4F2FA", "#DDD8EE", "#DDE7F7", "#E3F0F2", "#FBF1E4"
+# The model's second opinion: a pale violet panel; rows tinted blue (model only), burgundy (score only), amber (moved)
+SO_BG, SO_LINE, SO_MODEL, SO_SCORE, SO_MOVED = "#F4F2FA", "#DDD8EE", "#DDE7F7", "#F5E4E9", "#FBF1E4"
+BURGUNDY = "#8E1B3F"   # the recommender's pick only (2026-12-12: was the teal ACCENT, too close to the AI's blue)
 
 CSS = f"""
 <style>
@@ -147,13 +148,14 @@ a:focus-visible, button:focus-visible {{ outline: 2px solid var(--af-accent); ou
 .af-so-stats div {{ display: flex; flex-direction: column; }}
 .af-so-stats b {{ font-size: 1.15rem; font-weight: 600; line-height: 1.2; }}
 .af-so-stats span {{ font-size: 0.78rem; color: var(--af-muted); }}
-.af-so-item {{ display: grid; grid-template-columns: 1.2rem 1fr; gap: 0.1rem 0.45rem; padding: 0.5rem 0.65rem;
+.af-so-item {{ display: grid; grid-template-columns: 1fr; gap: 0.1rem; padding: 0.5rem 0.65rem;
   border-radius: 4px; margin: 0.15rem 0 0.4rem; line-height: 1.45; }}
-.af-so-sym {{ font-weight: 600; text-align: center; }}
 .af-so-head {{ display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 0.75rem; }}
 .af-so-name {{ font-weight: 600; }}
 .af-so-ranks {{ color: #3F5257; font-size: 0.82rem; }}
-.af-so-reason {{ grid-column: 2; font-size: 0.87rem; color: #3F5257; }}
+.af-so-reason {{ font-size: 0.87rem; color: #3F5257; }}
+.af-so-badge {{ display: inline-block; font-size: 0.75rem; font-weight: 600; padding: 0.05rem 0.5rem;
+  border-radius: 999px; background: #FFFFFF; border: 1px solid currentColor; white-space: nowrap; }}
 .af-so-line {{ font-size: 0.9rem; margin: 0.15rem 0 0.5rem; line-height: 1.6; }}
 .af-so-model {{ background: {SO_MODEL}; }}
 .af-so-score {{ background: {SO_SCORE}; }}
@@ -342,13 +344,14 @@ def share(value, bounded=False):
 
 # --- the AI's second opinion (llm_rank.md); on screen: "AI" for the model, "recommender" for the score ---------------
 
-# kind -> (symbol, row class, words, line colour); each item carries its symbol and words too, so colour is never the
-# only signal. Lines: gray agrees, amber moved, blue AI only, teal recommender only (the row tints' strong forms).
-SO_KINDS = {"model only": ("+", "af-so-model", "AI's pick only", "#257DE0"),
-            "moved up": ("\u25b2", "af-so-moved", "AI ranks it higher", AMBER),
-            "moved down": ("\u25bc", "af-so-moved", "AI ranks it lower", AMBER),
-            "score only": ("\u2212", "af-so-score", "recommender's pick only", ACCENT),
-            "agrees": ("=", "", "within 2 places", "#93A6AC")}
+# kind -> (row class, words, line colour). Words everywhere (cards, table, chart legend), so colour is never the only
+# signal; no symbols: + / \u25b2 / \u25bc / \u2212 read as expand and collapse controls (2026-12-11, 2026-12-12). Lines:
+# gray agrees, amber moved, blue AI only, burgundy recommender only (the row tints' strong forms).
+SO_KINDS = {"model only": ("af-so-model", "AI's pick only", "#257DE0"),
+            "moved up": ("af-so-moved", "AI ranks it higher", AMBER),
+            "moved down": ("af-so-moved", "AI ranks it lower", AMBER),
+            "score only": ("af-so-score", "recommender's pick only", BURGUNDY),
+            "agrees": ("", "within 2 places", "#93A6AC")}
 
 
 def _rank(r):
@@ -376,7 +379,7 @@ def rank_chart(table, names, n):
     out = n + 1.6
     rows = []
     for r in table.itertuples(index=False):
-        sym, _, words, _ = SO_KINDS[r.kind]
+        _, words, _ = SO_KINDS[r.kind]
         name = names.get(r.analog_id, r.analog_id)
         model = None if pandas.isna(r.model_rank) else int(r.model_rank)
         common = {"analog": name, "how": words[:1].upper() + words[1:], "rec": _rank(r.score_rank),
@@ -387,11 +390,11 @@ def rank_chart(table, names, n):
         rows.append({**common, "side": 1, "y": model or out, "label": f"{name}  #{model}" if model else ""})
     df = pandas.DataFrame(rows)
     order = [k for k in SO_KINDS if k in set(table.kind)]
-    hows = [SO_KINDS[k][2][:1].upper() + SO_KINDS[k][2][1:] for k in order]
+    hows = [SO_KINDS[k][1][:1].upper() + SO_KINDS[k][1][1:] for k in order]
     legend = alt.Legend(title=None, orient="bottom", direction="horizontal", columns=4, symbolType="stroke",
                         symbolStrokeWidth=3, symbolSize=300, labelFontSize=13, labelColor="#3F5257",
                         columnPadding=24, padding=12)
-    scale = alt.Scale(domain=hows, range=[SO_KINDS[k][3] for k in order])
+    scale = alt.Scale(domain=hows, range=[SO_KINDS[k][2] for k in order])
     color = alt.Color("how:N", scale=scale, legend=legend)
     dash = alt.StrokeDash("how:N", scale=alt.Scale(domain=hows, range=[[4, 3] if k in ("model only", "score only")
                                                                        else [1, 0] for k in order]), legend=legend)
@@ -433,30 +436,41 @@ def rank_chart(table, names, n):
         strokeWidth=0)
 
 
-def second_opinion(table, names, n):
+def so_card(r, names):
+    """One difference as a card: the analog, both ranks, a badge saying how they differ (in words, so colour is never
+    the only signal) and the AI's reason."""
+    cls, words, colour = SO_KINDS[r.kind]
+    ranks = f"recommender {_rank(r.score_rank)} \u2192 AI {_rank(r.model_rank)}"
+    return (f'<div class="af-so-item {cls}"><div class="af-so-head"><span class="af-so-name">'
+            f'{esc(names.get(r.analog_id, r.analog_id))}</span><span class="af-so-ranks">{ranks} '
+            f'<span class="af-so-badge" style="color:{colour}">{esc(words)}</span></span></div>'
+            f'<div class="af-so-reason">{esc(r.reason)}</div></div>')
+
+
+def so_details_label(table, n):
+    """The Details disclosure's label: what it holds, so the forecaster can tell whether it's worth opening."""
+    counts = [(table.kind == "model only").sum(), table.kind.isin(["moved up", "moved down"]).sum(),
+              (table.kind == "score only").sum()]
+    parts = [f"{c} {w}" for c, w in zip(counts, ["the AI would add", "ranked differently", f"not in its top {n}"])
+             if c]
+    return "Details: " + (" \u00b7 ".join(parts) if parts else "no differences") + ", and the full table"
+
+
+def second_opinion(table, names, n, add_cards=True):
     """HTML for where the two rankings differ, grouped: what the AI would add, what it ranks differently (each with
     its reason in full), the recommender's picks it left out and what both rank alike (one line each), then the full
-    side-by-side table behind a disclosure. table: llm_rank.compare's, in ranking order."""
-    def item(r):
-        sym, cls, words, _ = SO_KINDS[r.kind]
-        model = f"AI {_rank(r.model_rank)}"
-        ranks = f"recommender {_rank(r.score_rank)} \u2192 {model}"
-        return (f'<div class="af-so-item {cls}"><span class="af-so-sym" aria-hidden="true">{sym}</span>'
-                f'<div class="af-so-head"><span class="af-so-name">{esc(names.get(r.analog_id, r.analog_id))}'
-                f'</span><span class="af-so-ranks">{ranks} \u00b7 {esc(words)}</span></div>'
-                f'<div class="af-so-reason">{esc(r.reason)}</div></div>')
-
+    side-by-side table behind a disclosure. table: llm_rank.compare's, in ranking order. add_cards=False leaves out
+    "The AI would add", for a page that draws those cards itself (with a button each, views/finder.py)."""
     out = []
-    groups = [("The AI would add", table[table.kind == "model only"]),
+    groups = [("The AI would add", table[table.kind == "model only"]) if add_cards else ("", table.iloc[:0]),
               ("Ranked differently", table[table.kind.isin(["moved up", "moved down"])])]
     for title, rows in groups:
         if len(rows):
             out.append(f'<div class="af-label">{esc(title)} ({len(rows)})</div>')
-            out += [item(r) for r in rows.itertuples(index=False)]
+            out += [so_card(r, names) for r in rows.itertuples(index=False)]
     left_out = table[table.kind == "score only"].sort_values("score_rank")
     if len(left_out):
         out.append(f'<div class="af-label">Not in the AI\'s top {n} ({len(left_out)})</div><p class="af-so-line">'
-                   '<span class="af-so-sym" aria-hidden="true">\u2212</span> '
                    + " \u00b7 ".join(f"{esc(names.get(a, a))} <span class=\"af-muted\">{_rank(s)}</span>"
                                     for a, s in zip(left_out.analog_id, left_out.score_rank))
                    + ' <span class="af-muted">(recommender\'s ranks)</span></p>')
@@ -470,13 +484,13 @@ def second_opinion(table, names, n):
         out.insert(0, '<p class="af-so-line">No differences: both top lists hold the same analogs, within 2 '
                       "places.</p>")
     body = "".join(
-        f'<tr class="{SO_KINDS[r.kind][1]}"><td>{SO_KINDS[r.kind][0]}</td>'
+        f'<tr class="{SO_KINDS[r.kind][0]}"><td>{esc(SO_KINDS[r.kind][1][:1].upper() + SO_KINDS[r.kind][1][1:])}</td>'
         f"<td>{esc(names.get(r.analog_id, r.analog_id))}</td><td class=\"af-num\">{_rank(r.score_rank)}</td>"
         f'<td class="af-num">{_rank(r.model_rank)}</td><td class="af-num">{r.similarity:.2f}</td>'
         f"<td>{esc(r.reason)}</td></tr>"
         for r in table.itertuples(index=False))
     out.append(f'<details class="af-so-all"><summary>Full side-by-side table ({len(table)} rows)</summary>'
-               '<table class="af-table"><tr><th></th><th>Analog</th><th class="af-num">Recommender</th>'
+               '<table class="af-table"><tr><th>How</th><th>Analog</th><th class="af-num">Recommender</th>'
                '<th class="af-num">AI</th><th class="af-num">Similarity</th><th>AI\'s reason</th></tr>'
                f"{body}</table></details>")
     return "".join(out)

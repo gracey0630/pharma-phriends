@@ -56,7 +56,23 @@ def test_running_out_warns_and_restore_brings_back():
     assert "a2" in q.open and q.to_frame().iloc[-1].reason == loop.RESTORED
 
 
+def test_add_shows_a_later_candidate_and_keeps_the_ranking():
+    """An analog the AI picked, added by the forecaster: shown out of rank order, logged with the reason; a rejection
+    still brings in the next-ranked analog not shown yet, and a resumed session keeps the addition."""
+    q = _queue()
+    q.add("a7", by="gp")
+    assert q.open == ["a1", "a2", "a3", "a4", "a5", "a7"] and q.remaining == ["a6", "a8"]
+    assert q.to_frame().iloc[-1][["analog_id", "decision", "rank", "reason", "decided_by"]].tolist() == \
+        ["a7", "shown", 7, loop.ADDED, "gp"]
+    assert q.reject("a1", "data") == "a6"                                      # the next-ranked, not a7 again
+    assert q.reject("a2", "data") == "a8"
+    r = loop.CandidateQueue.from_log(_scores(), "s", q.to_frame())
+    assert r.open == q.open and r.remaining == []
+
+
 @pytest.mark.parametrize("action, message", [
+    (lambda q: q.add("a1"), "shown, not pending"),                             # already in To decide
+    (lambda q: q.add("zz"), "not a candidate"),
     (lambda q: q.confirm("a7"), "pending, not shown"),
     (lambda q: q.confirm("zz"), "not a candidate"),
     (lambda q: q.reject("a1", "because"), "unknown reason"),
