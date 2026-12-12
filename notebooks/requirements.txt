@@ -1,0 +1,3 @@
+# Everything the repo runs, plus Jupyter for notebooks/reproduce_results.ipynb. Exact versions, as in ../requirements.txt.
+-r ../analog_finder/requirements.txt
+jupyterlab==4.6.4  # includes ipykernel and nbconvert (headless runs)

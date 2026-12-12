@@ -154,7 +154,7 @@ Fields: indication / target patients, line_of_therapy, dosing_frequency, days_su
 | approved, approved_by, approved_at | Human review: `approved` is `true`, `false` (waiting) or `rejected` (step 12; a rejected row is never used or copied into `analogs.csv`, and its item goes back to the work queue). If two approved rows exist for the same analog and field, the latest `approved_at` wins (plan step 1) |
 
 #### Label-reads plan
-**Why it's next:** analog matching (journey step 2) compares the target drug with analogs on these fields. The EDA ([eda/](../eda/README.md)) found that ATC class and therapeutic area alone don't predict an analog's first 3 years, so line of therapy, competition and dosing have to carry the matching, and they only exist where labels have been read.
+**Why it's next:** analog matching (journey step 2) compares the target drug with analogs on these fields. The EDA (write-ups and notebooks on the `eda` branch, `eda/README.md`) found that ATC class and therapeutic area alone don't predict an analog's first 3 years, so line of therapy, competition and dosing have to carry the matching, and they only exist where labels have been read.
 
 | Step | What | Unblocks | Status |
 |---|---|---|---|
