@@ -55,7 +55,8 @@ with st.container(horizontal=True, gap="small"):
     st.badge(f"Held out: {b.name}", icon=":material/visibility_off:", color="gray")
     st.badge(f"{name.title()} settings: {cfg['embedder']}, scoring.yaml weights", icon=":material/tune:", color="gray",
              help="Same filters, embedder and weights as the finder, but matching on indication text and class "
-                  "only, as in the evaluation: unlike Find analogs, no label reads (plan step 15 adds them).")
+                  "only: unlike Find analogs, no label reads. The evaluation compares the two (`--evidence`; no "
+                  "measurable difference, decisions.md 2026-12-13).")
     if not b.peak_confirmed:
         st.badge("Its peak isn't confirmed", icon=":material/vertical_align_top:", color="orange",
                  help="Under the full Q0–Q28 window, so its actual share of peak is an upper bound.")

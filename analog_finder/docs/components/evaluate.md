@@ -1,9 +1,9 @@
-# evaluate (steps 8 and 9)
+# evaluate (steps 8, 9 and 15)
 Purpose: test whether the finder predicts a launch better than a "typical drug" guess. Hold out one analog, let the finder pick its 5 analogs, and compare the weighted curve with what the held-out drug actually did in Q0–Q12 ([Evaluation](../../../docs/implementation_plan.md#evaluation)).
 
-Input: `io.load_tables()` (loaded once) and `io.load_config()`. Every analog is matched on text and ATC class only, whatever `use_evidence` says: held-out targets are built without label reads (`target_for`), and the report says so. Until 2026-12-11 `run` refused to run with `use_evidence` on; it was turned on in the finder then (decisions.md), and step 15 adds evidence here to compare on and off.
+Input: `io.load_tables()` (loaded once) and `io.load_config()`; with `--evidence`, `io.load_approved_evidence()`. Without `--evidence` every analog is matched on text and ATC class only, whatever `use_evidence` says (held-out targets are built without label reads), and the report says so. With it (step 15), each hybrid runs again matching on approved label reads too (`<e>_hybrid_evidence`, "+ label reads"), as Find analogs does with `use_evidence` on: the candidates' approved reads, and the held-out target's own (`own_reads`: line of therapy, dosing, # competitors at launch, which a forecaster knows at launch from the label and the market). `n_own_reads` (0–3) is in the per-analog errors.
 
-Output: `python -m analog_finder.evaluate [--embedders tfidf rxbert]` prints one row per method and baseline, and with two embedders the paired comparison of the second against the config default. `--out <csv>` writes the per-analog errors (default `data/cache/evaluation/errors.csv`, gitignored); `--analogs <id> ...` runs a subset.
+Output: `python -m analog_finder.evaluate [--embedders tfidf rxbert] [--evidence]` prints one row per method and baseline, and with two embedders the paired comparison of the second against the config default. With `--evidence` it also prints the step 15 bar (`evidence_bar`): label reads on vs off, paired, on the held-out analogs with an approved read of their own (mean and median difference with 95% bootstrap intervals, share better and worse, and whether the interval excludes 0). `--out <csv>` writes the per-analog errors (default `data/cache/evaluation/errors.csv`, gitignored); `--analogs <id> ...` runs a subset.
 
 Depends on: steps 1–7. Reuses `filters.candidates(..., holdout=)`, `embed.embed`, `score.score`, `loop.CandidateQueue(...).auto_confirm()`, `curve.weights`, `curve.uptake_curve`; no finder code changes.
 
@@ -42,8 +42,10 @@ The measuring-tool check passes (0.169). Nothing beats the typical-drug guess: t
 
 Step 9, RxBERT vs TF-IDF (paired, per analog): median difference −0.002 (95% interval −0.007 to +0.001), RxBERT better on 54%. It doesn't meet the margin, so **TF-IDF stays the default embedder**. A better text model barely moves the error, as expected if text and class can't explain launch speed. Line of therapy, competition and dosing (step 15) are what's left to test.
 
-Open questions: none.
+Step 15, label reads on vs off (2026-12-13, `--evidence`, TF-IDF hybrid; reads as approved 2026-12-11): the 44 held-out analogs with an approved read of their own (39 oral, 5 sc; 28 with 2 reads, 16 with 3). Mean error 0.154 off, 0.158 on: **+0.004** (95% interval −0.012 to +0.020); median −0.004 (−0.021 to +0.011); better on 55%, worse on 45%. Reads change the top 5 on 37 of the 44 (3.5 of 5 kept on average). The mean is pulled up by six sleep and epilepsy drugs (Belsomra, Ongentys, Quviviq, Aptiom, Xadago, Dayvigo, +0.10 to +0.12 each); the biggest gains are Siliq (−0.11), Onfi (−0.08) and Hetlioz (−0.07). On the other 214 analogs the mean moves −0.001. Over all 258, "+ label reads" is 0.180 median (0.193 mean), still not below the typical drug (0.169). **Evidence stays on, as a caveat** (decisions.md 2026-12-13): the average is worse by an amount the interval can't tell from 0, so the curve page and the memo say reads didn't measurably change accuracy (`curve.EVIDENCE_CAVEAT`, `memo.EVALUATION_NOTE_EVIDENCE`).
 
-Caveats for the write-up: matching is on text and class only (no label reads yet), so this understates the hybrid score (step 15). Medicaid (SDUD) only.
+Open questions: rerun `--evidence` as reads cover more analogs (44 of 258 have their own reads; most candidates have none, so with reads on the order below a target's closest matches is partly "has reads").
 
-Done when: `python -m analog_finder.evaluate` prints TF-IDF and structured-only errors next to both baselines; the all-analog baseline comes out near 0.18. ✅ (`tests/test_evaluate.py`; baseline 0.169). Step 9: the table includes RxBERT ✅ (`--embedders tfidf rxbert`, ~40 s with a warm cache).
+Caveats for the write-up: label reads cover 44 of the 258 held-out analogs, so the step 15 comparison is small. Medicaid (SDUD) only.
+
+Done when: `python -m analog_finder.evaluate` prints TF-IDF and structured-only errors next to both baselines; the all-analog baseline comes out near 0.18. ✅ (`tests/test_evaluate.py`; baseline 0.169). Step 9: the table includes RxBERT ✅ (`--embedders tfidf rxbert`, ~40 s with a warm cache). Step 15: `--evidence` prints "+ label reads" and the bar ✅ (~20 s), result recorded in decisions.md (2026-12-13).

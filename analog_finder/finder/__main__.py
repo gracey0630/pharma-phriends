@@ -110,7 +110,7 @@ def run(args, tables=None, out=sys.stdout, ask=input):
     bass = curve.bass_table(weight_table, tables["bass_fits"], cands)
     paths = io.write_scenario_outputs(state["output"], {"analog_weights": weight_table, "uptake_curve": uptake},
                                       cfg["paths"]["scenarios_out"])
-    print_curve(weight_table, uptake, bass, names, upper, out)
+    print_curve(weight_table, uptake, bass, names, upper, out, cfg["use_evidence"])
     print(f"Outputs: {paths['analog_weights'].parent}", file=out)
     state.update(weights=weight_table, uptake_curve=uptake, bass=bass)
     return state
@@ -122,7 +122,7 @@ def _share(value, bounded):
     return "" if value != value else f"{'<=' if bounded else '  '}{value:.2f}"
 
 
-def print_curve(weight_table, uptake, bass, names, upper, out):
+def print_curve(weight_table, uptake, bass, names, upper, out, use_evidence=False):
     print("\nWeights (similarity, normalized; D5):", file=out)
     for r in weight_table.itertuples(index=False):
         note = f"  override: {r.override_reason}" if r.override_reason else ""
@@ -143,7 +143,7 @@ def print_curve(weight_table, uptake, bass, names, upper, out):
         nums = (f"{r.p:8.4f}{r.q:8.3f}{r.m:7.2f}{r.fit_quality:7.3f}" if r.p == r.p else f"{'no fit':>30}")
         print(f"   {names[r.analog_id]:<22}{nums}  {flags}", file=out)
     print("\nCaveats:", file=out)
-    for c in curve.CAVEATS:
+    for c in curve.caveats(use_evidence):
         print(f"   - {c}", file=out)
 
 
