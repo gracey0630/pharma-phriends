@@ -125,8 +125,8 @@ def flow_diagram(path=None, modules=False, width=7.0):
         ax.text((xl + xf) / 2, y_g + 0.03, "approved, rule-checked analogs only", ha="center", va="bottom",
                 fontsize=6.2, color=ACCENT, style="italic")
         # The model's place, said once.
-        ax.text(xs[1], bot_y - 0.07, "AI writes the candidate cards and an optional second opinion; it never "
-                "changes the ranking.", ha="left", va="top", fontsize=6.2, color=VIOLET)
+        ax.text(xs[1], bot_y - 0.07, "An optional AI second opinion ranks blind; you can add its picks to decide "
+                "on, but it never changes the ranking.", ha="left", va="top", fontsize=6.2, color=VIOLET)
         return _save(fig, path)
 
 

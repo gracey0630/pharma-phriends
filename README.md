@@ -53,7 +53,7 @@ Each row is a claim in the memo, where to rerun it, and the value you should get
 | Backtests of Torevia's analogs | notebook §5, or `python -m analog_finder.backtest caplyta_oral` | Caplyta 0.091 vs 0.189; Latuda 0.132 vs 0.224; finder closer for 4 of 5 | [backtest.md](analog_finder/docs/components/backtest.md) |
 | Label Research Agent and review | notebook §6 | 96 agent values for 41 analogs, all approved, 17 edited first; 4 seed launch dates rejected | [decisions.md](docs/decisions.md) 2026-12-11 |
 | RxBERT instead of TF-IDF (not in the notebook: 433 MB download) | `python -m analog_finder.evaluate --embedders tfidf rxbert` | 0.177; misses the adoption bar, TF-IDF stays the default | [decisions.md](docs/decisions.md) 2026-11-18 |
-| The AI's blind second opinion (needs a key) | `python -m analog_finder.finder --scenario torevia --llm-rank --until score` | same top 6; 4 of the top 5 agree, Spearman +0.83 | [log 2026-12-03-3](docs/log/2026-12-03-3-the-models-blind-ranking.md) |
+| The AI's blind second opinion (needs a key) | `python -m analog_finder.finder --scenario torevia --llm-rank --until score` | same top 6; 4 of the top 5 and 8 of the top 10 agree, Spearman +0.90; Nuplazid 3rd → 6th (one live run, 2026-12-13, label reads on) | [llm_rank.md](analog_finder/docs/components/llm_rank.md) |
 
 "Error" throughout is the mean absolute gap between predicted and actual share of peak per quarter over the first 3 years (Q0–Q12); lower is better.
 
@@ -66,7 +66,7 @@ streamlit run analog_finder/app/Home.py     # from the repo root
 Sign in with your name and a view (no password; it's a demo):
 - **Forecaster** (every page):
   1. **Drug profile:** pick Torevia or enter a new drug.
-  2. **Find analogs:** candidate cards show the data behind each similarity feature. Confirm or reject (a rejection needs a reason); the optional AI second opinion appears beside them.
+  2. **Find analogs:** candidate cards show the data behind each similarity feature. Confirm or reject (a rejection needs a reason); the optional AI second opinion appears above them, and its other picks can be added to decide on.
   3. **Uptake curve:** acknowledge the caveats; weights can be overridden with a reason; Bass fits are listed; a one-drug PDF memo downloads once 3+ analogs are confirmed.
   
   Overview and Backtest are there too.
