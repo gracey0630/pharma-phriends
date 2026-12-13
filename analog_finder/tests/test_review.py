@@ -241,7 +241,7 @@ def test_review_page_lists_the_waiting_rows(run_app, evfile):
     at = run_app("views/review.py", evfile)
     assert not at.exception
     assert len(at.radio[0].options) == 4                                           # the 4 waiting rows
-    assert len(at.get("form")) == 1                                                # one row open at a time
+    assert len(read_forms(at)) == 1                                                # one row open at a time
 
 
 def test_review_page_approves_a_row(run_app, evfile):
@@ -316,6 +316,11 @@ def test_review_page_warns_on_a_forecast_launch_date(run_app, evfile):
     assert not [w for w in at.warning if "reads like a forecast" in w.value]
 
 
+def read_forms(at):
+    """The open read's decision form (not the agent box's run form)."""
+    return [f for f in at.get("form") if "agent-run" not in f.proto.form.form_id]
+
+
 def html(at):
     return [e.proto.body for e in at.get("html")]
 
@@ -339,7 +344,7 @@ def test_review_page_opens_the_first_row_when_a_filter_hides_the_open_one(run_ap
     at.multiselect(key="fields").set_value(["line_of_therapy"]).run()
     assert not at.exception
     assert at.session_state["review_current"] == rec(evfile, "latuda_oral", "line_of_therapy")["row"]
-    assert len(at.get("form")) == 1
+    assert len(read_forms(at)) == 1
 
 
 def test_analogs_csv_takes_approved_values_only(evfile):
@@ -436,3 +441,78 @@ def test_review_page_shows_the_tags_as_badges_not_in_the_quote(run_app, evfile):
     html = " ".join(h.proto.body for h in at.get("html"))
     assert "<blockquote>approved for the same indication before launch: Caplyta" in html
     assert "paid label check" not in html and "suggested by 2 searches" in html
+
+
+# --- running the Label Research Agent from the review page (Team files only) ------------------------------------
+
+class PricedModel:
+    """A stand-in for Gemini with a price: enough for the page to offer the run (cli.main is replaced)."""
+    name, priced = "gemini-test", True
+
+
+def run_button(at):
+    [button] = [b for b in at.button if b.label == "Run the agent"]
+    return button
+
+
+@pytest.fixture
+def fake_agent(monkeypatch):
+    """research.__main__.main replaced: records its options and appends one waiting read, as a run would."""
+    from analog_finder.app import state
+    from analog_finder.research import __main__ as cli, extract
+    seen = {}
+
+    def main(argv, out, llm, evidence_path):
+        seen.update(argv=argv, llm=llm, path=evidence_path)
+        print("  rexulti_oral  dosing_frequency  written", file=out)
+        extract.append_rows([{"analog_id": "rexulti_oral", "field": "dosing_frequency", "value": "once daily",
+                              "quote": "once daily", "approved": "false"}], evidence_path)
+        return [{}], []
+    monkeypatch.setattr(cli, "main", main)
+    monkeypatch.setattr(state, "env", lambda k, default=None: {"SEC_USER_AGENT": "test"}.get(k, default))
+    return seen
+
+
+def test_agent_run_needs_team_files_a_model_and_a_name(run_app, evfile, fake_agent):
+    at = run_app("views/review.py", evfile, reviewer="Joshua")                       # Demo data
+    assert not at.exception and run_button(at).disabled
+    assert any("Team files only" in c.value for c in at.caption)
+    at = run_app("views/review.py", evfile, reviewer="Joshua", data_mode="live")    # no key, no model
+    assert run_button(at).disabled and any("GEMINI_API_KEY" in c.value for c in at.caption)
+    at = run_app("views/review.py", evfile, data_mode="live", agent_llm=PricedModel())  # no name
+    assert run_button(at).disabled and any("your name" in c.value for c in at.caption)
+    assert not fake_agent
+
+
+def test_agent_run_appends_waiting_reads_and_shows_the_log(run_app, evfile, fake_agent):
+    before = review.counts(review.load(evfile))["waiting"]
+    old = evfile.read_bytes()
+    at = run_app("views/review.py", evfile, reviewer="Joshua", data_mode="live", agent_llm=PricedModel())
+    assert not run_button(at).disabled
+    at = run_button(at).click().run()
+    assert not at.exception
+    assert fake_agent["argv"] == ["--scenario", "torevia", "--limit", "3", "--max-cost", "1.00", "--fields",
+                                  *queue.FIELDS]
+    assert fake_agent["path"] == evfile and isinstance(fake_agent["llm"], PricedModel)
+    assert evfile.read_bytes().startswith(old)                                         # appended, nothing changed
+    assert review.counts(review.load(evfile))["waiting"] == before + 1
+    assert [s.value for s in at.success] == ["1 new read waiting for review."]
+    [log] = [c.value for c in at.code if "Started by Joshua" in c.value]
+    assert "python -m analog_finder.research --scenario torevia" in log and "rexulti_oral" in log
+
+
+def test_agent_run_one_at_a_time_and_launch_dates_need_sec_user_agent(run_app, evfile, fake_agent, monkeypatch):
+    from analog_finder.app import state
+    state.AGENT_LOCK.acquire()
+    try:
+        at = run_app("views/review.py", evfile, reviewer="Joshua", data_mode="live", agent_llm=PricedModel())
+        at = run_button(at).click().run()
+    finally:
+        state.AGENT_LOCK.release()
+    assert [e.value for e in at.error] == ["The agent is already running in another window. Try again when it's "
+                                           "done."] and not fake_agent
+    monkeypatch.setattr(state, "env", lambda k, default=None: default)
+    at = run_app("views/review.py", evfile, reviewer="Joshua", data_mode="live", agent_llm=PricedModel())
+    assert any("SEC_USER_AGENT" in c.value for c in at.caption)
+    run_button(at).click().run()
+    assert "launch_date" not in fake_agent["argv"]

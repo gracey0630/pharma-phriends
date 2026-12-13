@@ -70,6 +70,53 @@ if state.mode() == "demo":
 if "review_flash" in st.session_state:  # set by the last decision; shown before any st.stop() below
     st.toast(st.session_state.pop("review_flash"), icon=":material/check_circle:")
 
+# --- run the Label Research Agent (Team files only) ---------------------------------------------------------------
+last_run = st.session_state.get("agent_run")
+with st.expander("Run the Label Research Agent", icon=":material/smart_toy:", expanded=bool(last_run)):
+    can_run, why_not = state.agent_available()
+    st.caption("Reads the next analogs on the agent's work queue from their approved sources and adds each read "
+               "here, waiting for review. Nothing in the file changes: an approved item isn't read again, an item "
+               "waiting for review is skipped, and an item whose reads were all rejected is read again.")
+    readable = state.agent_fields()
+    with st.form("agent-run", border=False):
+        opts = st.columns([1, 2.2, 1.2], vertical_alignment="bottom")
+        lo, hi, default = state.AGENT_LIMITS["analogs"]
+        n_analogs = opts[0].number_input("Analogs", lo, hi, default, step=1,
+                                         help="How many analogs to read, from the top of the work queue.")
+        agent_fields = opts[1].multiselect("Fields", readable, format_func=review.FIELD_LABELS.get,
+                                           placeholder="All fields")
+        lo, hi, default = state.AGENT_LIMITS["max_cost"]
+        max_cost = opts[2].number_input("Cost cap (USD)", lo, hi, default, step=0.5, format="%.2f",
+                                        help="The run stops before the next analog once it has cost this much (one "
+                                             "analog can go past it). Prices: config/llm_prices.yaml.")
+        go = st.form_submit_button("Run the agent", icon=":material/play_arrow:", type="primary", disabled=not can_run)
+    if not can_run:
+        st.caption(f":material/block: {why_not}")
+    elif "launch_date" not in readable:
+        st.caption(":material/info: Launch dates need SEC_USER_AGENT in .env, so this run leaves them out.")
+    if go and can_run:
+        shown = st.empty()  # the log, line by line, while the run goes (an expander can't hold st.status)
+        log = state.LiveLog(lambda text: shown.code(text, language=None))
+        with st.spinner("The agent is reading. Keep this page open; each analog is saved as soon as it's read."):
+            try:
+                written, _ = state.run_agent(name, n_analogs, agent_fields or readable, max_cost, log)
+                problem = None
+            except (state.AgentBusy, ValueError) as e:
+                written, problem = [], str(e)
+            except Exception as e:  # what the agent read before this is already in the file
+                written, problem = [], f"The run stopped: {type(e).__name__}: {e}"
+        st.session_state["agent_run"] = {"log": log.text, "written": len(written), "problem": problem}
+        st.session_state["review_version"] = st.session_state.get("review_version", 0) + 1
+        st.rerun()  # the counts and the queue above read the file again
+    if last_run:
+        if last_run["problem"]:
+            st.error(last_run["problem"], icon=":material/error:")
+        else:
+            n_new = last_run["written"]
+            st.success(f"{n_new} new read{'s' if n_new != 1 else ''} waiting for review." if n_new else
+                       "No new reads: see the log for each item.", icon=":material/task_alt:")
+        st.code(last_run["log"] or "(no output)", language=None)
+
 # --- filters ----------------------------------------------------------------------------------------------------
 st.session_state.update(st.session_state.pop("review_preset", None) or {})  # "Check this analog's label reads"
 bar = st.columns([2.1, 1.7, 1.3], vertical_alignment="bottom")
@@ -109,8 +156,9 @@ if analog.strip():
 if rows.empty:
     st.space("small")
     if show == "waiting" and not counts["waiting"]:
-        st.info("Every label read is decided. New reads arrive here when the Label Research Agent runs, e.g. "
-                "`python -m analog_finder.research --analogs latuda_oral`.", icon=":material/task_alt:")
+        st.info("Every label read is decided. New reads arrive here when the Label Research Agent runs: \"Run the "
+                "Label Research Agent\" above (Team files), or `python -m analog_finder.research`.",
+                icon=":material/task_alt:")
     else:
         st.info("No reads match these filters. Clear the field or analog filter to see more.",
                 icon=":material/filter_alt_off:")
