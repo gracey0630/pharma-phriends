@@ -9,7 +9,7 @@ For the course's final deliverables: a repo any teammate can clone and re-run, a
   - Sections: the pool; Torevia's ranking with its label reads; the worked session's curve vs the typical oral launch; leave-one-out; backtests; the agent's reads and their review.
   - Each result is checked against the value recorded in the docs (40 checks); the last cell fails if one differs.
   - It calls the finder's own functions, stops it after scoring and builds the curve in memory, so nothing tracked is written.
-  - `notebooks/requirements.txt` adds `jupyterlab==4.6.4` on top of `analog_finder/requirements.txt`.
+  - `notebooks/requirements.txt` adds `jupyterlab==4.6.4` on top of `analog_explorer/requirements.txt`.
 - **New result: evaluation by therapeutic area** (notebook §4; it was on the pick-up list).
   - Nervous system (41 analogs): finder 0.132 vs 0.152 for the all-analog median. Paired −0.013 (95% interval −0.031 to +0.009); finder closer on 61%.
   - Worse than the median in L (90 analogs, +0.009) and B (14, +0.033).
@@ -30,7 +30,7 @@ For the course's final deliverables: a repo any teammate can clone and re-run, a
   - `status.md` had Nuplazid's similarity as 0.83; it is 0.8246 (0.82). The notebook caught it.
   - `data_model.md` linked `../eda/README.md`, which exists only on the `eda` branch.
 
-No code under `analog_finder/` or `pipeline/` changed, and no data changed.
+No code under `analog_explorer/` or `pipeline/` changed, and no data changed.
 
 **If step 15 lands before the presentation:**
 1. Rerun the notebook and update its recorded values.

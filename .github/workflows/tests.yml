@@ -1,5 +1,5 @@
 # Runs the Analog Explorer's offline tests on every PR and every push to main
-# (CLAUDE.md, Workflow: "pytest analog_finder/tests stays green offline on main").
+# (CLAUDE.md, Workflow: "pytest analog_explorer/tests stays green offline on main").
 # No secrets: the tests use FakeLLM, saved pages and fixtures, never the network or a Gemini key.
 name: tests
 
@@ -24,13 +24,13 @@ jobs:
           cache: pip
           cache-dependency-path: |
             requirements.txt
-            analog_finder/requirements.txt
+            analog_explorer/requirements.txt
       - name: Install (CPU-only torch, then the pinned requirements)
         run: |
           python -m pip install --upgrade pip
           # The default Linux torch wheel pulls ~2 GB of CUDA libraries the tests never use.
-          TORCH=$(grep -E '^torch==' analog_finder/requirements.txt | cut -d' ' -f1)
+          TORCH=$(grep -E '^torch==' analog_explorer/requirements.txt | cut -d' ' -f1)
           pip install "$TORCH" --index-url https://download.pytorch.org/whl/cpu
-          pip install -r analog_finder/requirements.txt
-      - name: pytest analog_finder/tests
-        run: python -m pytest analog_finder/tests -q
+          pip install -r analog_explorer/requirements.txt
+      - name: pytest analog_explorer/tests
+        run: python -m pytest analog_explorer/tests -q

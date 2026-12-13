@@ -29,7 +29,7 @@ The one advantage of psoriasis is the label reads already done. The antipsychoti
 
 ## Drug profile
 
-Fields follow the `target_drug` table ([data_model.md](data_model.md#scenario-and-output-tables-created-per-forecast)). This profile becomes `analog_finder/scenarios/torevia.yaml`, the scenario the Analog Explorer is built and tested on ([implementation_plan.md](implementation_plan.md), step 2).
+Fields follow the `target_drug` table ([data_model.md](data_model.md#scenario-and-output-tables-created-per-forecast)). This profile becomes `analog_explorer/scenarios/torevia.yaml`, the scenario the Analog Explorer is built and tested on ([implementation_plan.md](implementation_plan.md), step 2).
 
 | Field | Value |
 |---|---|
@@ -94,12 +94,12 @@ Decide whether the Zipf share applies to all treated patients or only the brande
 1. ~~**Team:** agree on this example~~ Done 2026-10-27. This settles the "pick the example drug's therapeutic area" step in the label-reads plan (PR #6).
 2. **Label reads** for the 5 analogs, 4 fields each (line of therapy, dosing, # competitors, launch date), with quotes and links, `approved=false` until reviewed. Done by the Label Research Agent and reviewed on the app's review page ([implementation_plan.md](implementation_plan.md) steps 10–12; step 12 is done when Torevia's 20 values are reviewed). Then the 41 usable nervous-system analogs (step 15).
 3. **Approval letters** for the analogs' efficacy supplements in Q0–Q12. Until then, `label_expansion_in_window` is a warning on the analog's card, not an exclusion (decision D2, 2026-11-17).
-4. **Run the Analog Explorer on Torevia:** `python -m analog_finder.finder --scenario torevia --auto-confirm` should pass all 5 analogs through the filters and write `analog_recommendations`, `analog_weights` and `uptake_curve` to `data/scenarios/torevia/` (plan step 7, checks 2 and 3).
+4. **Run the Analog Explorer on Torevia:** `python -m analog_explorer.finder --scenario torevia --auto-confirm` should pass all 5 analogs through the filters and write `analog_recommendations`, `analog_weights` and `uptake_curve` to `data/scenarios/torevia/` (plan step 7, checks 2 and 3).
 5. ~~Source the epi funnel~~ Out of scope: the tool covers the trajectory only (user journey v2.3).
 
 ## Second example: Cefrava (acute migraine)
 
-Added 2026-12-13 so the app shows more than one drug: **Cefrava (tozagepant)**, an oral CGRP receptor antagonist for **acute** migraine (N02CD, as needed, 3 competitors at launch: Ubrelvy, Nurtec ODT, Reyvow). Fictional, like Torevia. Profile: `analog_finder/scenarios/cefrava.yaml`. Find analogs ranks Nurtec ODT, Qulipta, Ubrelvy and Reyvow first; Qulipta is a preventive, a natural reject. Its four top analogs already have approved label reads (they are nervous-system drugs, read for Torevia). Not a worked example: no confirmed set and no sized ceiling. Not the migraine-prevention fallback below.
+Added 2026-12-13 so the app shows more than one drug: **Cefrava (tozagepant)**, an oral CGRP receptor antagonist for **acute** migraine (N02CD, as needed, 3 competitors at launch: Ubrelvy, Nurtec ODT, Reyvow). Fictional, like Torevia. Profile: `analog_explorer/scenarios/cefrava.yaml`. Find analogs ranks Nurtec ODT, Qulipta, Ubrelvy and Reyvow first; Qulipta is a preventive, a natural reject. Its four top analogs already have approved label reads (they are nervous-system drugs, read for Torevia). Not a worked example: no confirmed set and no sized ceiling. Not the migraine-prevention fallback below.
 
 ## Fallback: migraine prevention
 

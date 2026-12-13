@@ -53,7 +53,7 @@ The forecaster enters the brand profile:
   - Important: how it compares to current alternatives
 - Launch date
 
-The forecaster enters the profile on the app's **Drug profile** page, which saves it as a scenario file, or writes the file by hand (`analog_finder/scenarios/<scenario>.yaml`, e.g. `torevia.yaml` for the [example drug](example_drug.md)); the page lists the saved drugs, so the forecaster can switch between them. In the app's Demo data mode a saved profile stays in the sandbox. It can also set the forecaster's **feature preferences**: weights for how much each feature counts in the similarity score (step 2), overriding the defaults (D7).
+The forecaster enters the profile on the app's **Drug profile** page, which saves it as a scenario file, or writes the file by hand (`analog_explorer/scenarios/<scenario>.yaml`, e.g. `torevia.yaml` for the [example drug](example_drug.md)); the page lists the saved drugs, so the forecaster can switch between them. In the app's Demo data mode a saved profile stays in the sandbox. It can also set the forecaster's **feature preferences**: weights for how much each feature counts in the similarity score (step 2), overriding the defaults (D7).
 
 **Output:** a saved brand profile that drives the analog search.
 **Tables:** [`target_drug`](data_model.md#scenario-and-output-tables-created-per-forecast)

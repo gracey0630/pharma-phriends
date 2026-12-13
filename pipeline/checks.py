@@ -28,7 +28,7 @@ def _section(lines, title, ids, note=""):
 
 def funnel_steps(features):
     """The pool rules code can apply today, in order: [(name, boolean Series)]. Shared by the checks.md funnel
-    and the Analog Explorer's hard filters (analog_finder/finder/filters.py), so "usable" has one definition."""
+    and the Analog Explorer's hard filters (analog_explorer/finder/filters.py), so "usable" has one definition."""
     f = features
     return [
         ("All analogs (NME / new BLA, approved 2010+, oral or sc)", pd.Series(True, index=f.index)),

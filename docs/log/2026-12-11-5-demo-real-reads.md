@@ -2,7 +2,7 @@
 
 Grace (with Claude Code), `gy/demo-real-reads` (stacked on `gy/evidence-review`)
 
-- `app/demo_evidence.csv` is now a whole evidence file: the team's reviewed reads, with 5 put back to the agent's original read, waiting (`demo.DEMO_ROWS`): Caplyta's line of therapy (approve), Nurtec's dosing (edit, then approve), Tremfya's launch date (reject: a forecast), Rexulti's line of therapy and Lybalvi's competitor count (left waiting). The sandbox copies only that file. The 15 `agent:fake` sample reads and their FakeLLM builder are gone; `python -m analog_finder.app.demo` now rebuilds the file from the team's file and the reads as they were at `a3bbd90`.
+- `app/demo_evidence.csv` is now a whole evidence file: the team's reviewed reads, with 5 put back to the agent's original read, waiting (`demo.DEMO_ROWS`): Caplyta's line of therapy (approve), Nurtec's dosing (edit, then approve), Tremfya's launch date (reject: a forecast), Rexulti's line of therapy and Lybalvi's competitor count (left waiting). The sandbox copies only that file. The 15 `agent:fake` sample reads and their FakeLLM builder are gone; `python -m analog_explorer.app.demo` now rebuilds the file from the team's file and the reads as they were at `a3bbd90`.
 - Find analogs has a line above the cards counting the label reads behind them ("N of 15 approved, M waiting, K not read. Only approved reads are scored.").
 - In Demo data, Caplyta ranks 6th until its line of therapy is approved, then 4th: the top 5 differ from Team files until the demo reads are decided.
 - The default data mode is unchanged (Team files with a key). The demo script is in `app.md`: forecaster in Team files, label reviewer in a second window in Demo data.
