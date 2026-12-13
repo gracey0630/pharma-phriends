@@ -252,10 +252,15 @@ with right, st.container(border=True):
                                  label_visibility="collapsed",
                                  help="Only if the value rests on different words; an edited quote is checked "
                                       "again by `python -m pipeline.labels --check`.")
+            # An edited quote needs the source tick (review.decide). A form doesn't redraw until it's submitted, so
+            # for a quote that didn't need it the tick sits here, beside the box being edited.
+            edited_checked = False if need else st.checkbox(
+                review.CHECK_LABEL, key=f"checked-edit-{n}",
+                help="Needed to approve an edited quote: the edit is no longer the agent's checked quote.")
             st.form_submit_button("Reset to the original quote", icon=":material/undo:", key=f"reset-quote-{n}",
                                   on_click=reset_quote, args=(n,),
                                   help="Discards your edits to the quote; nothing is saved until you approve.")
-        checked = st.checkbox(review.CHECK_LABEL, key=f"checked-{n}") if need else False
+        checked = st.checkbox(review.CHECK_LABEL, key=f"checked-{n}") if need else edited_checked
         note = st.text_input("Note", key=f"note-{n}", placeholder="Optional; saved in notes")
         act = st.columns([1, 1.6, 0.9], vertical_alignment="bottom")
         approve = act[0].form_submit_button("Approve", type="primary", icon=":material/check:", key=f"approve-{n}",

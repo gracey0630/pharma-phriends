@@ -400,6 +400,23 @@ def test_review_page_resets_an_edited_quote(run_app, evfile):
     assert r["status"] == "approved" and r["quote"] == original and r["quote_check"] == "verbatim"
 
 
+def test_review_page_edited_verbatim_quote_can_be_ticked_and_approved(run_app, evfile):
+    """A verbatim quote needs no tick, but an edited one does (review.decide). The form doesn't redraw before it's
+    submitted, so the tick sits under the quote box, where the edit is made (2026-12-13: there was no box to tick)."""
+    at = open_row(run_app, evfile, "latuda", "line_of_therapy", reviewer="Joshua")
+    row = rec(evfile, "latuda_oral", "line_of_therapy")["row"]
+    assert not [c for c in at.checkbox if c.key == f"checked-{row}"]                  # verbatim: no tick in the form
+    edited = "LATUDA is indicated for the treatment of adult patients with schizophrenia"
+    at.text_area(key=f"quote-{row}-0").set_value(edited)
+    at.button(key=f"approve-{row}").click().run()
+    assert [e.value for e in at.error] and rec(evfile, "latuda_oral", "line_of_therapy")["status"] == "waiting"
+    at.checkbox(key=f"checked-edit-{row}").check()
+    at.button(key=f"approve-{row}").click().run()
+    assert not at.exception and not at.error
+    r = rec(evfile, "latuda_oral", "line_of_therapy")
+    assert r["status"] == "approved" and r["quote"] == edited and r["quote_check"] == "not_checked"
+
+
 # --- tags and notes as the reviewer sees them (team feedback, 2026-12-09) ----------------------------------------
 
 @pytest.mark.parametrize("quote, tags, text", [
