@@ -4,7 +4,7 @@ Nov 17, 2026
 
 ## Context and goal
 
-We build the Analog Explorer as a new folder, `analog_finder/`, one component at a time in the order below. Each step merges as its own PR, with tests and docs, before the next step starts.
+We build the Analog Explorer as a new folder, `analog_explorer/`, one component at a time in the order below. Each step merges as its own PR, with tests and docs, before the next step starts.
 
 **Why now:** the data pipeline (`pipeline/`) is built:
 
@@ -20,7 +20,7 @@ Journey step 2 (find comparable launches) and step 4 (weighted uptake curve) don
 1. **Label Research Agent:** take the analog list, pull facts from approved sources only, write a labeled CSV that a person reviews.
 2. **Analog Recommender:** embed the analogs and the target drug, rank them by similarity, write a summary for each of the top 5, have the forecaster confirm or reject each (a rejection fetches the next candidate), then show the uptake curve weighted by similarity.
 
-**Finished means:** `python -m analog_finder.finder --scenario torevia` runs end to end on the example drug, the Streamlit app runs both stages, and all checks in [Final verification](#final-verification) pass. A rejected candidate loops back to a new summary, and only confirmed analogs reach the weighted curve.
+**Finished means:** `python -m analog_explorer.finder --scenario torevia` runs end to end on the example drug, the Streamlit app runs both stages, and all checks in [Final verification](#final-verification) pass. A rejected candidate loops back to a new summary, and only confirmed analogs reach the weighted curve.
 
 **How we build it:** components are built in dependency order, each one finished properly rather than stubbed first. Every step ends with something runnable, so the step after it builds on working code. The CLI grows with each Stage 2 step: after step N it runs through stage N and stops.
 
@@ -41,10 +41,10 @@ The team agreed to every proposal for D1–D8. These are now the rules the code 
 
 ## Folder layout and where data goes
 
-Everything new lives in `analog_finder/`. It reads `data/processed/` and doesn't change the pipeline. Two changes from the earlier draft: the confirm/reject logic gets its own module (`finder/loop.py`) so the CLI and the app share it, and the app is split into one file per page so two people never edit the same file.
+Everything new lives in `analog_explorer/`. It reads `data/processed/` and doesn't change the pipeline. Two changes from the earlier draft: the confirm/reject logic gets its own module (`finder/loop.py`) so the CLI and the app share it, and the app is split into one file per page so two people never edit the same file.
 
 ```
-analog_finder/
+analog_explorer/
 ├── README.md                 how to run each stage; contracts; links to component specs
 ├── requirements.txt          extra pinned deps, separate from the pipeline:
 │                             google-genai, transformers, torch, streamlit, pyyaml, pytest
@@ -66,17 +66,17 @@ analog_finder/
 │   ├── loop.py               NEW: candidate queue, confirm / reject / next, decision log
 │   ├── curve.py              weights + weighted uptake curve + band + Bass table
 │   ├── summarize.py          one summary card per candidate
-│   └── __main__.py           python -m analog_finder.finder --scenario torevia
+│   └── __main__.py           python -m analog_explorer.finder --scenario torevia
 │
 ├── research/                 STAGE 1: Label Research Agent
 │   ├── queue.py              which analogs and fields still need reads
 │   ├── sources.py            fetch only from approved sources (rejects anything else)
 │   ├── extract.py            per field → value, quote, source_url, source_type
 │   ├── verify.py             is the quote verbatim on the source page?
-│   └── __main__.py           python -m analog_finder.research ...
+│   └── __main__.py           python -m analog_explorer.research ...
 │
 ├── app/                      Streamlit, one file per page (spec and design system: docs/components/app.md)
-│   ├── Home.py               streamlit run analog_finder/app/Home.py (sidebar + navigation)
+│   ├── Home.py               streamlit run analog_explorer/app/Home.py (sidebar + navigation)
 │   ├── state.py              what pages read and write; the finder session
 │   ├── ui.py                 shared styles and components
 │   ├── demo.py               demo data: a fixed review queue of 5 real reads + a sandbox under data/cache/
@@ -278,7 +278,7 @@ The sums run over features that both the target and the analog have. A missing f
 - ATC 4 baseline when the held-out analog is alone in its class: fall back to the overall median?
 - Is the result stable enough to pick weights from 261 holdouts, or do we report a spread?
 
-**Done when:** `python -m analog_finder.evaluate` prints TF-IDF and structured-only errors next to both baselines; the all-analog baseline comes out near 0.18.
+**Done when:** `python -m analog_explorer.evaluate` prints TF-IDF and structured-only errors next to both baselines; the all-analog baseline comes out near 0.18.
 
 #### Step 9. RxBERT embedder
 
@@ -337,7 +337,7 @@ The sums run over features that both the target and the analog have. A missing f
 - Re-runs: skip an (analog, field) that already has an unapproved row with the same value, so the CSV doesn't fill with duplicates?
 - No ORIG label found: write nothing, or a row saying so for the reviewer?
 
-**Done when:** `python -m analog_finder.research --analogs latuda_oral` adds rows with quotes; label quotes check as verbatim; `git diff` shows no approved row changed; tests run on `FakeLLM` and saved pages.
+**Done when:** `python -m analog_explorer.research --analogs latuda_oral` adds rows with quotes; label quotes check as verbatim; `git diff` shows no approved row changed; tests run on `FakeLLM` and saved pages.
 
 #### Step 12. Review screen (app page 1)
 
@@ -345,7 +345,7 @@ The sums run over features that both the target and the analog have. A missing f
 
 **Builds:** `app/Home.py`, `app/views/review.py` (was `app/pages/1_Review.py`; moved 2026-12-02, app.md).
 
-**Input:** unapproved evidence rows. **Output:** the same rows updated with `approved=true`, `approved_by`, `approved_at`, or `approved=rejected` (decisions.md 2026-11-20; answers in `analog_finder/docs/components/review.md`).
+**Input:** unapproved evidence rows. **Output:** the same rows updated with `approved=true`, `approved_by`, `approved_at`, or `approved=rejected` (decisions.md 2026-11-20; answers in `analog_explorer/docs/components/review.md`).
 
 **Questions to settle:**
 
@@ -377,7 +377,7 @@ The sums run over features that both the target and the analog have. A missing f
 
 **Goal:** the forecaster runs the D3 loop and sees the D5 curve in the browser.
 
-**Builds:** `app/views/finder.py` and `app/views/curve.py` (the curve got its own page), using `loop.py`, `summarize.py` and `curve.py` unchanged; answers in `analog_finder/docs/components/app.md`.
+**Builds:** `app/views/finder.py` and `app/views/curve.py` (the curve got its own page), using `loop.py`, `summarize.py` and `curve.py` unchanged; answers in `analog_explorer/docs/components/app.md`.
 
 **Questions to settle:**
 
@@ -406,7 +406,7 @@ The sums run over features that both the target and the analog have. A missing f
 
 #### Step 16. Final docs and demo
 
-**Builds:** the root `README.md` (how to run and reproduce, linking the component specs; it replaced the planned `analog_finder/README.md`, 2026-12-12), `notebooks/reproduce_results.ipynb`, the executive memo (`docs/executive_memo/`), `docs/status.md` current and a handoff note in `docs/log/`. No committed demo outputs (decisions.md 2026-12-11): the demo starts Torevia from an empty session, and the worked session is a test fixture (`analog_finder/tests/fixtures/scenarios/torevia/`).
+**Builds:** the root `README.md` (how to run and reproduce, linking the component specs; it replaced the planned `analog_explorer/README.md`, 2026-12-12), `notebooks/reproduce_results.ipynb`, the executive memo (`docs/executive_memo/`), `docs/status.md` current and a handoff note in `docs/log/`. No committed demo outputs (decisions.md 2026-12-11): the demo starts Torevia from an empty session, and the worked session is a test fixture (`analog_explorer/tests/fixtures/scenarios/torevia/`).
 
 **Done when:** every check in Final verification passes on a fresh clone.
 
@@ -452,8 +452,8 @@ One step = one branch = one PR, merged in step order. Whoever picks up a step ow
 - Branch from the latest `main`: `<initials>/step-<NN>-<name>`, e.g. `ab/step-05-scoring`.
 - Each PR contains code, tests, its component spec, and every doc it changes. That's the existing CLAUDE.md rule.
 - At least one other team member reviews before merge. The reviewer runs the step's "Done when" check, not just reads the diff.
-- `pytest analog_finder/tests` stays green on `main` after every merge, offline.
-- Each Stage 2 step leaves `python -m analog_finder.finder --scenario torevia --embedder tfidf` running as far as that step goes.
+- `pytest analog_explorer/tests` stays green on `main` after every merge, offline.
+- Each Stage 2 step leaves `python -m analog_explorer.finder --scenario torevia --embedder tfidf` running as far as that step goes.
 - Never commit `.env`, `data/cache/` or your own `SEC_USER_AGENT`.
 
 **Component spec** (first commit of each step, in `docs/components/<name>.md`, half a page at most):
@@ -495,12 +495,12 @@ The project is done when all six checks pass on a fresh clone. Each check first 
 
 | # | Check | First possible at |
 | --- | --- | --- |
-| 1 | `pytest analog_finder/tests` passes offline with `FakeLLM`, covering: filters and scoring math; a rejection pulling the next candidate; weights summing to 1; the approved-source list refusing other sites; the quote checker | Grows with every step; complete at 13 |
-| 2 | `python -m analog_finder.finder --scenario torevia --auto-confirm --embedder tfidf` writes `data/scenarios/torevia/` with 5 confirmed analogs, weights summing to 1, and a Q0–Q20 curve with a band. Latuda, Rexulti, Vraylar, Caplyta and Lybalvi pass the filters | 7 |
+| 1 | `pytest analog_explorer/tests` passes offline with `FakeLLM`, covering: filters and scoring math; a rejection pulling the next candidate; weights summing to 1; the approved-source list refusing other sites; the quote checker | Grows with every step; complete at 13 |
+| 2 | `python -m analog_explorer.finder --scenario torevia --auto-confirm --embedder tfidf` writes `data/scenarios/torevia/` with 5 confirmed analogs, weights summing to 1, and a Q0–Q20 curve with a band. Latuda, Rexulti, Vraylar, Caplyta and Lybalvi pass the filters | 7 |
 | 3 | `--holdout latuda_oral` leaves Latuda out of every output | 7 |
-| 4 | `python -m analog_finder.research --analogs latuda_oral` adds `approved=false` rows with quotes; label quotes check as verbatim; `git diff` shows no approved row changed | 11 |
-| 5 | `streamlit run analog_finder/app/Home.py`: approve one row and see it saved; in the finder, reject a candidate and see the 6th-ranked one with a new summary; confirm 5 and see the weighted curve | 14 |
-| 6 | `python -m analog_finder.evaluate` prints the holdout error for each method next to the all-analog baseline, which comes out near 0.18 | 8 (RxBERT row from 9) |
+| 4 | `python -m analog_explorer.research --analogs latuda_oral` adds `approved=false` rows with quotes; label quotes check as verbatim; `git diff` shows no approved row changed | 11 |
+| 5 | `streamlit run analog_explorer/app/Home.py`: approve one row and see it saved; in the finder, reject a candidate and see the 6th-ranked one with a new summary; confirm 5 and see the weighted curve | 14 |
+| 6 | `python -m analog_explorer.evaluate` prints the holdout error for each method next to the all-analog baseline, which comes out near 0.18 | 8 (RxBERT row from 9) |
 
 ## Sources
 

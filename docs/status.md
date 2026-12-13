@@ -8,12 +8,12 @@ What exists, known issues and open items. Keep it current in the PR that changes
 - `checks.md`: the validation report. **261 analogs are usable** (213 oral, 48 sc); every left-out brand is listed with the reason.
 - `data/reference/analog_evidence.csv`: label reads (line of therapy, dosing, launch date, # competitors) with quote and link: the seed 8 and Torevia's 37 tier 1–2 analogs. Nothing is waiting (128 approved, 4 rejected).
 
-**Analog Explorer** (`analog_finder/`; one spec per module in [components/](../analog_finder/docs/components/))
-- **Finder** (`finder/`): filters, TF-IDF profile text (RxBERT optional), hybrid score, confirm loop, similarity-weighted curve with its range, template summary cards; CLI `python -m analog_finder.finder`.
+**Analog Explorer** (`analog_explorer/`; one spec per module in [components/](../analog_explorer/docs/components/))
+- **Finder** (`finder/`): filters, TF-IDF profile text (RxBERT optional), hybrid score, confirm loop, similarity-weighted curve with its range, template summary cards; CLI `python -m analog_explorer.finder`.
 - **AI second opinion** (`finder/llm_rank.py`, needs a key): the model ranks the candidates blind; shown beside the score's ranking, never changes it.
 - **Evaluation** (`evaluate.py`, `backtest.py`): leave-one-out over 258 launches; `--evidence` compares label reads on vs off.
 - **Label Research Agent** (`research/`): approved-source gate, work queue, label / SEC launch-date / competitor readers, checks, review. Runs from the CLI or the app's review page (Team files, with a cost cap).
-- **App** (`app/`, `streamlit run analog_finder/app/Home.py`): sign-in as forecaster or label reviewer; Overview, Drug profile, Find analogs, Uptake curve (PDF memo), Review label reads, Backtest. Data modes: Demo data (a sandbox with 5 real reads waiting) and Team files.
+- **App** (`app/`, `streamlit run analog_explorer/app/Home.py`): sign-in as forecaster or label reviewer; Overview, Drug profile, Find analogs, Uptake curve (PDF memo), Review label reads, Backtest. Data modes: Demo data (a sandbox with 5 real reads waiting) and Team files.
 - Example drugs: Torevia (schizophrenia; opens with nothing confirmed, its worked session is a test fixture) and Cefrava (acute migraine). [example_drug.md](example_drug.md).
 - 554 offline tests; CI runs them on every PR.
 

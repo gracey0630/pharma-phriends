@@ -4,7 +4,7 @@
   the notebook: the repo's diagram is docs/architecture_diagram.png, from the team's Lucid document (2026-12-13).
 - uptake_chart(): a drug's similarity-weighted uptake curve, the range of its analogs and the typical-drug curve.
 
-Colours follow the app (analog_finder/app/ui.py): teal for the drug's curve, ink for the typical drug, burgundy
+Colours follow the app (analog_explorer/app/ui.py): teal for the drug's curve, ink for the typical drug, burgundy
 for the steps a person decides. Called from notebooks/reproduce_results.ipynb; nothing here reads data itself.
 """
 import textwrap
@@ -16,7 +16,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 from matplotlib import font_manager  # noqa: E402
 from matplotlib.patches import FancyArrowPatch, FancyBboxPatch  # noqa: E402
 
-# The app's palette (analog_finder/app/ui.py), copied so this file doesn't import streamlit.
+# The app's palette (analog_explorer/app/ui.py), copied so this file doesn't import streamlit.
 INK, MUTED, LINE, TINT, ACCENT = "#17262B", "#5B6B70", "#D3DCDF", "#EEF2F3", "#0B6E80"
 BURGUNDY, VIOLET = "#8E1B3F", "#5B4C9A"
 # Arial on macOS / Windows, DejaVu Sans (ships with matplotlib) elsewhere; only installed ones, so no font warnings.
@@ -40,7 +40,7 @@ TOP = [
     ("Public data", ["FDA approvals and labels,", "Medicaid prescriptions (SDUD),", "drug classes (RxClass)"],
      "data", "pipeline/"),
     ("Label Research Agent", ["reads approved sources only;", "saves each value with a", "verbatim quote and link"],
-     "ai", "analog_finder/research/"),
+     "ai", "analog_explorer/research/"),
     ("Label reviewer", ["approves, edits or rejects", "every value; nothing unreviewed", "is used"],
      "person", "research/review.py"),
     ("Analog library", ["426 launches since 2010,", "261 usable uptake curves,", "approved label reads"],

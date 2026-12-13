@@ -1,12 +1,12 @@
 # Data Model & Workstreams
 
-Tables, columns, sources, dependencies and owners, following the [user journey](user_journey.md): (1) define the drug → (2) find analogs → (3) size the market → (4) review uptake → (5) illustrative curve. Source details: [data_sources.md](data_sources.md). Decisions and open questions: [decisions.md](decisions.md). How the query-time tables are built (`analog_finder/`, steps, module contracts): [implementation_plan.md](implementation_plan.md). Earlier versions of this doc: [archive/](archive/).
+Tables, columns, sources, dependencies and owners, following the [user journey](user_journey.md): (1) define the drug → (2) find analogs → (3) size the market → (4) review uptake → (5) illustrative curve. Source details: [data_sources.md](data_sources.md). Decisions and open questions: [decisions.md](decisions.md). How the query-time tables are built (`analog_explorer/`, steps, module contracts): [implementation_plan.md](implementation_plan.md). Earlier versions of this doc: [archive/](archive/).
 
 **Conventions**
 - **One analog = brand × route group.** Key: `analog_id` = `brand_key` + `route_group` (e.g. `skyrizi_sc`).
 - Time series use long format: `analog_id, source, payer, period, metric, value, pulled_at`.
 - Manual / approved tables live in `data/reference/`; built tables in `data/processed/`, overwritten every run.
-- Per-forecast tables live in `data/scenarios/<scenario>/` (written by `analog_finder`; committed for the demo scenario `torevia` only). The scenario's input profile is `analog_finder/scenarios/<scenario>.yaml`.
+- Per-forecast tables live in `data/scenarios/<scenario>/` (written by `analog_explorer`; committed for the demo scenario `torevia` only). The scenario's input profile is `analog_explorer/scenarios/<scenario>.yaml`.
 - `data/cache/` holds rebuildable caches (`analog_embeddings.npz`, keyed by embedder name + profile-text hash) and is gitignored.
 - Where this doc and the plan's [Shared contracts](implementation_plan.md#shared-contracts) both describe a file, this doc wins; change both in the same PR.
 - ⚠️ = check the input is current before building (see [data_sources.md](data_sources.md)).
@@ -71,7 +71,7 @@ Tables, columns, sources, dependencies and owners, following the [user journey](
 | Payer | Analog curves are Medicaid; never mix with Medicare |
 | Finder hard filters | Usable analogs from the `checks.md` funnel (enough data, no generic entry in window, no late launch) in the target's route group; a holdout analog is removed first. `label_expansion_in_window` and `multi_route` are warnings, not exclusions (D1, D2, decisions 2026-11-17) |
 | Evidence in matching | Approved `analog_evidence` values only (D8) |
-| Similarity | Σ wᵢsᵢ / Σ wᵢ over the features both target and analog have: text similarity on the profile text plus one 0–1 score per structured feature; weights from `analog_finder/config/scoring.yaml`, overridable per scenario (D6, D7) |
+| Similarity | Σ wᵢsᵢ / Σ wᵢ over the features both target and analog have: text similarity on the profile text plus one 0–1 score per structured feature; weights from `analog_explorer/config/scoring.yaml`, overridable per scenario (D6, D7) |
 | Curve weights | Similarity ÷ sum of similarities over the confirmed analogs (sums to 1); forecaster override needs a reason (D5) |
 
 ## Dependencies
@@ -86,10 +86,10 @@ Raw pulls (day 1)
   ├─► medicaid_enrollment (flag) ────────────────────────────────────────────────────┘
   └─► target_drug (forecaster) ─► market_size ; epi_funnel (optional)
 
-Stage 1 (Label Research Agent, analog_finder/research):
+Stage 1 (Label Research Agent, analog_explorer/research):
   approved sources ─► analog_evidence rows (approved=false) ─► human review ─► approved values
 
-Stage 2 (Analog Recommender, query time, analog_finder/finder):
+Stage 2 (Analog Recommender, query time, analog_explorer/finder):
   target_drug + analog_features + approved analog_evidence
     ─► hard filters ─► embeddings (data/cache) + hybrid score ─► top 5, confirm / reject ─► analog_recommendations
     ─► (confirmed 3–5) + launch_curves + bass_fits ─► analog_weights ─► uptake_curve ─► illustrative curve
@@ -112,11 +112,11 @@ Update in the PR that changes a table. Status: not started / in progress / built
 | `sdud_quarterly` | B | 2, 4 | built for pool analogs (`pipeline/sdud.py`), suppressed rows imputed (low / mid / high); same-class competitors and `units_per_rx` not yet added |
 | `medicaid_enrollment` | B | 2 | built (`pipeline/enrollment.py`); no data 2013-10 to 2017-05, used for shock flags only |
 | `launch_curves` | B | 4 | built (`pipeline/curves.py`); no `trx_per_1k_enrollees` (no normalization in v1) |
-| `analog_evidence` | C | 2 | in progress: 132 rows, none waiting (128 approved, 4 rejected; 2026-12-11): the seed 8, plus line of therapy and dosing for Torevia's 37 tier 1–2 analogs, approved launch dates for 12 analogs and competitor counts for 17 (seed 8 included); tier 3 (221 analogs) not read yet. The copies in `analogs.csv` / `analog_features` catch up at the next full rebuild (the finder reads this file directly; the approved launch dates move no launch curve); label-reads plan below. Label Research Agent (`analog_finder/research/`): source gate and queue built (step 10), extraction and quote checks built (step 11; runs live once a Gemini key is set); review screen built (step 12, `streamlit run analog_finder/app/Home.py`; rejected rows are `approved=rejected`) |
+| `analog_evidence` | C | 2 | in progress: 132 rows, none waiting (128 approved, 4 rejected; 2026-12-11): the seed 8, plus line of therapy and dosing for Torevia's 37 tier 1–2 analogs, approved launch dates for 12 analogs and competitor counts for 17 (seed 8 included); tier 3 (221 analogs) not read yet. The copies in `analogs.csv` / `analog_features` catch up at the next full rebuild (the finder reads this file directly; the approved launch dates move no launch curve); label-reads plan below. Label Research Agent (`analog_explorer/research/`): source gate and queue built (step 10), extraction and quote checks built (step 11; runs live once a Gemini key is set); review screen built (step 12, `streamlit run analog_explorer/app/Home.py`; rejected rows are `approved=rejected`) |
 | `analog_features` | D | 2 | built (`pipeline/features.py`) for the columns code can fill; label-read match fields, `rems`, `limited_distribution` wait on approved evidence |
-| `analog_recommendations` | D | 2 | built (`analog_finder/finder/`: filters, TF-IDF embeddings, hybrid score, confirm loop, summary cards; plan steps 3–6, 13), in the CLI and the app's finder page (step 14, which saves after each decision); not committed (decisions.md 2026-12-11), the worked Torevia session is a test fixture |
+| `analog_recommendations` | D | 2 | built (`analog_explorer/finder/`: filters, TF-IDF embeddings, hybrid score, confirm loop, summary cards; plan steps 3–6, 13), in the CLI and the app's finder page (step 14, which saves after each decision); not committed (decisions.md 2026-12-11), the worked Torevia session is a test fixture |
 | Embedding cache (`data/cache/`) | D | 2 | built (`finder/embed.py`, step 4); used by fixed-model embedders only (RxBERT, step 9; TF-IDF isn't cached), so it fills only when RxBERT runs |
-| `target_drug` | E | 1 | built (`finder/target.py`, step 2); Torevia's profile in `analog_finder/scenarios/torevia.yaml` |
+| `target_drug` | E | 1 | built (`finder/target.py`, step 2); Torevia's profile in `analog_explorer/scenarios/torevia.yaml` |
 | `market_size` | E | 3 | out of scope: not built (the tool covers the trajectory only; user_journey.md v2.3) |
 | `epi_funnel` | E | 3 | out of scope: not built (prototype for Ibrance 1L mBC in `6e92c63`) |
 | `bass_fits` | E | 4 | built (`pipeline/bass.py`) for analogs with enough data |
@@ -142,13 +142,13 @@ Update in the PR that changes a table. Status: not started / in progress / built
 
 Fields: indication / target patients, line_of_therapy, dosing_frequency, days_supply, class_narrow, class_broad, competitors_at_launch, n_competitors_at_launch, efficacy_safety_vs_soc, launch_date, first_in_class, boxed_warning, rems.
 
-**Written by the Label Research Agent** (Stage 1, `python -m analog_finder.research`; [plan](implementation_plan.md) steps 10–12). v1 extracts four fields: line_of_therapy and dosing_frequency (ORIG label), launch_date (press release / SEC filing, first commercial availability; "expected to be available" is a forecast, never a launch date) and n_competitors_at_launch (suggested by 2 web searches and the model, each name checked in Drugs@FDA, Medicaid and its label in force at launch, marked `[derived, verify each date]`). It fetches only from the [approved-source list](data_sources.md#approved-source-list), appends rows with `approved=false`, and never overwrites an approved row. A person approves, edits or rejects each row in the app's review screen or the spreadsheet; one reviewer commits a given batch. The finder joins in approved values when it runs, so an approval shows up without a `pipeline.build`.
+**Written by the Label Research Agent** (Stage 1, `python -m analog_explorer.research`; [plan](implementation_plan.md) steps 10–12). v1 extracts four fields: line_of_therapy and dosing_frequency (ORIG label), launch_date (press release / SEC filing, first commercial availability; "expected to be available" is a forecast, never a launch date) and n_competitors_at_launch (suggested by 2 web searches and the model, each name checked in Drugs@FDA, Medicaid and its label in force at launch, marked `[derived, verify each date]`). It fetches only from the [approved-source list](data_sources.md#approved-source-list), appends rows with `approved=false`, and never overwrites an approved row. A person approves, edits or rejects each row in the app's review screen or the spreadsheet; one reviewer commits a given batch. The finder joins in approved values when it runs, so an approval shows up without a `pipeline.build`.
 
 | Column | Source |
 |---|---|
 | analog_id, field, value | Agent extraction |
 | quote, source_url, source_type | Original label, ClinicalTrials.gov, press release / SEC filing, Novel Drug Approvals, REMS list, Drugs@FDA |
-| quote_check | verbatim / partial / not_checked: is the quote on the source page (`analog_finder/research/verify.py`) |
+| quote_check | verbatim / partial / not_checked: is the quote on the source page (`analog_explorer/research/verify.py`) |
 | extracted_by, extracted_at | `agent:<model>` / seed / human |
 | notes | The agent's checks, for the reviewer: line-of-therapy keywords that disagree with the category, dosing the scorer can't read, competitors dropped and why, how far a partial quote matched |
 | approved, approved_by, approved_at | Human review: `approved` is `true`, `false` (waiting) or `rejected` (step 12; a rejected row is never used or copied into `analogs.csv`, and its item goes back to the work queue). If two approved rows exist for the same analog and field, the latest `approved_at` wins (plan step 1) |
@@ -269,11 +269,11 @@ Every ORIG approval under the route group's applications (`kind` = original), pl
 - `analog_weights`: how much each confirmed analog counts when their curves are combined into one trajectory.
 - `uptake_curve`: the similarity-weighted trajectory with its band, the trajectory input to the forecast.
 
-`analog_recommendations`, `analog_weights` and `uptake_curve` are written to `data/scenarios/<scenario>/<table>.csv` by `python -m analog_finder.finder --scenario <scenario>` or the app's finder page.
+`analog_recommendations`, `analog_weights` and `uptake_curve` are written to `data/scenarios/<scenario>/<table>.csv` by `python -m analog_explorer.finder --scenario <scenario>` or the app's finder page.
 
 | Table | One row per | Columns | Created by |
 |---|---|---|---|
-| `target_drug` | scenario | name, indication, target_patient_definition, class_narrow (ATC 4), class_broad (ATC 3), therapeutic_area (ATC 1), route_group, dosage_form, line_of_therapy, entry_order, first_definition (class / indication / line), expected_n_entrants, n_competitors_at_launch (+ is_estimate), efficacy_safety_vs_soc, dosing_frequency, days_supply, dosing_vs_alternatives, launch_date, preferences (feature-weight overrides, D7). Route group derived the same way as for analogs. entry_order = 1 + n_competitors_at_launch, the target's position among the branded options at launch (decisions.md 2026-12-01). line_of_therapy is on the analogs' basis: what the target's (draft) label says about prior therapy (e.g. `any` when it sets no requirement); practice patterns (e.g. step therapy after generics) go in target_patient_definition (decisions.md 2026-11-18). Required vs. optional fields set in plan step 2 | Forecaster (step 1), saved as `analog_finder/scenarios/<scenario>.yaml` |
+| `target_drug` | scenario | name, indication, target_patient_definition, class_narrow (ATC 4), class_broad (ATC 3), therapeutic_area (ATC 1), route_group, dosage_form, line_of_therapy, entry_order, first_definition (class / indication / line), expected_n_entrants, n_competitors_at_launch (+ is_estimate), efficacy_safety_vs_soc, dosing_frequency, days_supply, dosing_vs_alternatives, launch_date, preferences (feature-weight overrides, D7). Route group derived the same way as for analogs. entry_order = 1 + n_competitors_at_launch, the target's position among the branded options at launch (decisions.md 2026-12-01). line_of_therapy is on the analogs' basis: what the target's (draft) label says about prior therapy (e.g. `any` when it sets no requirement); practice patterns (e.g. step therapy after generics) go in target_patient_definition (decisions.md 2026-11-18). Required vs. optional fields set in plan step 2 | Forecaster (step 1), saved as `analog_explorer/scenarios/<scenario>.yaml` |
 | `analog_recommendations` | scenario × analog shown | scenario, analog_id, rank, similarity, decision (shown / confirmed / rejected), reason, decided_by, decided_at | Code filters + scores (deterministic); the model writes a summary card per candidate (not stored here); forecaster confirms or rejects one at a time, a rejection fetches the next-ranked candidate, stop at 3–5 confirmed (step 2; D3, D4) |
 | `market_size` | scenario | entry_order, n_entrants_low/high, alpha_low/high, peak_share_low/base/high, differentiation_adj + reason, M_low/base/high | Forecaster inputs + Zipf code (step 3) |
 | `epi_funnel` (optional) | indication × step | stage, low/base/high, source_url, source_file, source_type | Manual from SEER / CDC / literature (step 3) |
@@ -290,8 +290,8 @@ Every ORIG approval under the route group's applications (`kind` = original), pl
 | **0. Setup** | Download/cache module + manifest | — | — | Day 1 (half day) |
 | **A. FDA & candidate pool** | `candidate_pool`, `indication_history`, `drug_master`, `exclusivity` | NME compilation, Drugs@FDA, NDC + excluded, RxClass, Orange/Purple Book | Setup | Day 1 |
 | **B. Medicaid utilization** | `ndc_map`, `sdud_quarterly`, `launch_curves`, `medicaid_enrollment` | SDUD whole years, enrollment | candidate_pool (for ndc_map) | Day 1 (downloads) |
-| **C. Evidence extraction & review** | `analog_evidence` (Label Research Agent `analog_finder/research/` + review page / sheet; plan steps 10–12, 15) | Approved sources: original labels, ClinicalTrials.gov, press releases / SEC, Novel Drug Approvals, REMS | candidate_pool | Day 1 (field definitions); extract once pool exists |
-| **D. Analog Explorer** | `analog_features`, `analog_recommendations` (`analog_finder/finder/`: filters, embeddings, hybrid score, confirm loop, summary cards; plan steps 3–6, 8–9, 13–14) | — | A, B, C | Day 1 (design scoring on draft data) |
+| **C. Evidence extraction & review** | `analog_evidence` (Label Research Agent `analog_explorer/research/` + review page / sheet; plan steps 10–12, 15) | Approved sources: original labels, ClinicalTrials.gov, press releases / SEC, Novel Drug Approvals, REMS | candidate_pool | Day 1 (field definitions); extract once pool exists |
+| **D. Analog Explorer** | `analog_features`, `analog_recommendations` (`analog_explorer/finder/`: filters, embeddings, hybrid score, confirm loop, summary cards; plan steps 3–6, 8–9, 13–14) | — | A, B, C | Day 1 (design scoring on draft data) |
 | **E. Market size & uptake** | `target_drug` schema, `market_size`, `epi_funnel`, `bass_fits`, `analog_weights`, `uptake_curve` (plan steps 2, 7) | SEER / CDC / literature (optional) | launch_curves (for bass_fits) | Day 1 (Zipf + Bass code) |
 
 The Analog Explorer is built as one step = one PR in the order of [implementation_plan.md](implementation_plan.md#build-sequence); module handoffs are its [Shared contracts](implementation_plan.md#shared-contracts).
