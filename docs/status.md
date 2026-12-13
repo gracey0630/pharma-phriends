@@ -15,7 +15,7 @@ What exists, known issues and open items. Keep it current in the PR that changes
 - **Label Research Agent** (`research/`): approved-source gate, work queue, label / SEC launch-date / competitor readers, checks, review. Runs from the CLI or the app's review page (Team files, with a cost cap).
 - **App** (`app/`, `streamlit run analog_explorer/app/Home.py`): sign-in as forecaster or label reviewer; Overview, Drug profile, Find analogs, Uptake curve (PDF memo), Review label reads, Backtest. Data modes: Demo data (a sandbox with 5 real reads waiting) and Team files.
 - Example drugs: Torevia (schizophrenia; opens with nothing confirmed, its worked session is a test fixture) and Cefrava (acute migraine). [example_drug.md](example_drug.md).
-- 554 offline tests; CI runs them on every PR.
+- 555 offline tests; CI runs them on every PR.
 
 **Deliverables:** the [README](../README.md), [notebooks/reproduce_results.ipynb](../notebooks/reproduce_results.ipynb) (reruns and checks every result, 47 checks), [executive_memo/](executive_memo/) (the team's write-up) and [architecture_diagram.png](architecture_diagram.png) (a screenshot of the team's Lucid document, page "Analog Explorer Workflow"; replace it after changing the diagram there).
 
