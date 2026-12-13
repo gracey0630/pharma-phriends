@@ -25,6 +25,6 @@ Decisions made:
 - **The reviewer's name** is typed once in the sidebar and required; the app doesn't read the OS user name (same rule as `loop.py`).
 
 Open questions:
-- Correcting an approved value in the app (a new human row with quote and link) isn't built; today that's a spreadsheet row with `extracted_by` = the person. Decides: team, if it comes up in step 15's 164 reviews.
+- Correcting an approved value in the app (a new human row with quote and link) isn't built; today that's a spreadsheet row with `extracted_by` = the person. Decides: team; it didn't come up in the 2026-12-11 review (82 rows, one reviewer).
 
 Done when: approving one row saves it as approved ✅ (`tests/test_review.py`, and in the app); spreadsheet review still works on the same file ✅ (a hand-approved row is read the same way; the app leaves other lines byte for byte); Torevia's 20 values are reviewed: waits for step 11's live run (Gemini key).

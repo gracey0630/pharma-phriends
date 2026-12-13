@@ -117,8 +117,8 @@ Update in the PR that changes a table. Status: not started / in progress / built
 | `analog_recommendations` | D | 2 | built (`analog_finder/finder/`: filters, TF-IDF embeddings, hybrid score, confirm loop, summary cards; plan steps 3–6, 13), in the CLI and the app's finder page (step 14, which saves after each decision); not committed (decisions.md 2026-12-11), the worked Torevia session is a test fixture |
 | Embedding cache (`data/cache/`) | D | 2 | built (`finder/embed.py`, step 4); used by fixed-model embedders only (RxBERT, step 9; TF-IDF isn't cached), so it fills only when RxBERT runs |
 | `target_drug` | E | 1 | built (`finder/target.py`, step 2); Torevia's profile in `analog_finder/scenarios/torevia.yaml` |
-| `market_size` | E | 3 | not started |
-| `epi_funnel` | E | 3 | not started (prototype for Ibrance 1L mBC in `6e92c63`) |
+| `market_size` | E | 3 | out of scope: not built (the tool covers the trajectory only; user_journey.md v2.3) |
+| `epi_funnel` | E | 3 | out of scope: not built (prototype for Ibrance 1L mBC in `6e92c63`) |
 | `bass_fits` | E | 4 | built (`pipeline/bass.py`) for analogs with enough data |
 | `analog_weights` | E | 4 | built (`finder/curve.py`, step 7); overrides with reasons also from the app's curve page (step 14) |
 | `uptake_curve` | E | 4 | built (`finder/curve.py`, step 7); adds `n_upper_bound`; shown on the app's curve page (step 14) |

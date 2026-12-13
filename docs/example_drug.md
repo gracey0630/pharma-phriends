@@ -68,9 +68,9 @@ From `launch_curves.csv` and `analog_features.csv`. Share of peak is against the
 - **Part of the spread is probably indications.** Rexulti launched with MDD (adjunct) as well as schizophrenia, and Lybalvi with bipolar I. Latuda (bipolar depression) and Caplyta (bipolar depression) added indications within 3 years. These are leads until the approval letters are read.
 - **Wider pool for comparison:** the 41 usable nervous-system analogs (7 of 41 weak fits, median R² 0.98), and the large Medicaid-volume band (`volume_vs_shape`).
 
-## Ceiling inputs (illustrative; need sourcing)
+## Ceiling inputs (illustrative; not used by the tool)
 
-M = eligible patients × peak brand share (user journey step 3).
+M = eligible patients × peak brand share (user journey step 3, not built: the tool covers the trajectory only). Kept as a starting point for a forecaster sizing Torevia separately.
 
 | Input | Value | Source / status |
 |---|---|---|
@@ -95,7 +95,11 @@ Decide whether the Zipf share applies to all treated patients or only the brande
 2. **Label reads** for the 5 analogs, 4 fields each (line of therapy, dosing, # competitors, launch date), with quotes and links, `approved=false` until reviewed. Done by the Label Research Agent and reviewed on the app's review page ([implementation_plan.md](implementation_plan.md) steps 10–12; step 12 is done when Torevia's 20 values are reviewed). Then the 41 usable nervous-system analogs (step 15).
 3. **Approval letters** for the analogs' efficacy supplements in Q0–Q12. Until then, `label_expansion_in_window` is a warning on the analog's card, not an exclusion (decision D2, 2026-11-17).
 4. **Run the Analog Finder on Torevia:** `python -m analog_finder.finder --scenario torevia --auto-confirm` should pass all 5 analogs through the filters and write `analog_recommendations`, `analog_weights` and `uptake_curve` to `data/scenarios/torevia/` (plan step 7, checks 2 and 3).
-5. **Source the epi funnel** and fill `target_drug` and `market_size`.
+5. ~~Source the epi funnel~~ Out of scope: the tool covers the trajectory only (user journey v2.3).
+
+## Second example: Cefrava (acute migraine)
+
+Added 2026-12-13 so the app shows more than one drug: **Cefrava (tozagepant)**, an oral CGRP receptor antagonist for **acute** migraine (N02CD, as needed, 3 competitors at launch: Ubrelvy, Nurtec ODT, Reyvow). Fictional, like Torevia. Profile: `analog_finder/scenarios/cefrava.yaml`. Find analogs ranks Nurtec ODT, Qulipta, Ubrelvy and Reyvow first; Qulipta is a preventive, a natural reject. Its four top analogs already have approved label reads (they are nervous-system drugs, read for Torevia). Not a worked example: no confirmed set and no sized ceiling. Not the migraine-prevention fallback below.
 
 ## Fallback: migraine prevention
 
