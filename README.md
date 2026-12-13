@@ -1,4 +1,4 @@
-# Pharma Phriends: Launch Analog and Input Tool
+# Analog Explorer
 
 A US launch forecast depends on two inputs: how big the brand can get (the **ceiling**) and how fast it gets there (the **trajectory**, usually Bass p and q borrowed from past launches). This tool helps a forecaster choose and defend the trajectory; the ceiling is out of scope. It finds comparable past launches and has the forecaster confirm 3–5 of them. It then turns their Medicaid uptake into a similarity-weighted curve with its full range. Every label fact behind a match is quoted, linked and approved by a person.
 
