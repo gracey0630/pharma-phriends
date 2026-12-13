@@ -38,7 +38,7 @@ REJECT_REASONS = ["value doesn't match the quote", "quote isn't on the source pa
 # "plans / planned to launch...", "will be available", "anticipates", "scheduled to", "intends to" (PR #16 and #18
 # reviews). "plan" only in its future sense: "launched as planned" is a launch. The reviewer looks for an actual
 # launch announcement.
-_FORECAST = re.compile(r"\[excerpt, verify\]|\bexpect(?:s|ed|ing)?\b|\bplan(?:s|ned|ning)?\s+to\b"
+_FORECAST = re.compile(r"\bexpect(?:s|ed|ing)?\b|\bplan(?:s|ned|ning)?\s+to\b"
                        r"|\bwill\s+be\s+available\b|\banticipat\w*|\bscheduled\s+to\b|\bintends?\s+to\b",
                        re.IGNORECASE)
 FINGERPRINT_COLS = ["analog_id", "field", "value", "quote", "source_url", "extracted_at", "approved"]
@@ -103,6 +103,16 @@ def needs_source_check(field, quote_check):
 def is_forecast(field, quote):
     """True for a launch-date quote that reads like a forecast, not a launch (a warning; it doesn't block)."""
     return field == "launch_date" and bool(_FORECAST.search(str(quote or "")))
+
+
+def forecast_cues(quote):
+    """The words that made is_forecast fire, as written and quoted ('"expects"'), for the warning to name."""
+    cues = []
+    for m in _FORECAST.finditer(str(quote or "")):
+        cue = f'"{" ".join(m.group(0).split())}"'
+        if cue not in cues:
+            cues.append(cue)
+    return cues
 
 
 _TAGS = re.compile(r"^\s*\[([^\]]+)\]\s*")

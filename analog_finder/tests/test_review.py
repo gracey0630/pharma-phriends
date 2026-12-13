@@ -278,6 +278,7 @@ def test_review_page_decisions_need_a_name(run_app, evfile):
     ("launch_date", "SKYRIZI is expected to be commercially available in the U.S. in early May", True),
     ("launch_date", "BMS plans to launch Sotyktu later this month", True),
     ("launch_date", "In addition, we recently launched Taltz in the U.S.", False),
+    ("launch_date", "[excerpt, verify] Taltz launched in the U.S. in March 2016", False),    # the tag isn't a cue
     ("launch_date", "IBRANCE is available to order immediately through select specialty pharmacies", False),
     ("launch_date", "the company's explanation of the planet", False),               # whole words only
     ("launch_date", "SOTYKTU will be available in the U.S. by the end of September", True),
@@ -310,6 +311,7 @@ def test_review_page_warns_on_a_forecast_launch_date(run_app, evfile):
     at = open_row(run_app, evfile, "taltz", "launch_date", reviewer="Joshua")
     forecasts = [w.value for w in at.warning if "reads like a forecast" in w.value]
     assert len(forecasts) == 1 and review.FORECAST_REASON in forecasts[0]   # taltz_sc's "[excerpt, verify] ... expected"
+    assert '("expected")' in forecasts[0] and "excerpt" not in forecasts[0].lower()   # the words, not the reader's tag
     at = open_row(run_app, evfile, "latuda", "line_of_therapy", reviewer="Joshua")
     assert not [w for w in at.warning if "reads like a forecast" in w.value]
 
@@ -356,6 +358,12 @@ def test_analogs_csv_takes_approved_values_only(evfile):
 
 
 # --- UI follow-ups from the PR #21 review: the source up front, undoing a quote edit ------------------------------
+
+def test_an_agent_reader_shows_as_its_model_name():
+    from analog_finder.app import ui
+    assert ui.reader_name("agent:gemini:gemini-4-hydrogen") == "gemini-4-hydrogen"
+    assert ui.reader_name("claude (Claude Code)") == "claude (Claude Code)"   # a person or a named tool: as written
+
 
 def test_review_page_has_an_open_source_button_and_the_reader(run_app, evfile):
     at = open_row(run_app, evfile, "taltz", "launch_date", reviewer="Joshua")

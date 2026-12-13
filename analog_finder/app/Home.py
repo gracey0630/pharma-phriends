@@ -113,10 +113,10 @@ with st.sidebar:
                   help="Recorded as approved_by on label reads and decided_by on analog decisions.")
     st.segmented_control("Data", list(state.MODES), format_func=state.MODES.get, key="data_mode", required=True,
                          on_change=keep, args=("data_mode",),
-                         help="Demo data: the team's evidence plus sample agent reads, in a sandbox copy. "
+                         help="Demo data: a fixed set of real label reads, a few left to review, in a sandbox copy. "
                               "Team files: data/reference/ and data/scenarios/, as the command line uses them.")
     if state.mode() == "demo":
-        st.caption("Sample reads in a sandbox. Nothing you do here changes the team's files.")
+        st.caption("A demo review queue in a sandbox. Nothing you do here changes the team's files.")
         if st.button("Reset demo data", icon=":material/restart_alt:", type="tertiary"):
             demo.reset()
             for k in [k for k in st.session_state if str(k).startswith(("queue|", "overrides|"))]:
