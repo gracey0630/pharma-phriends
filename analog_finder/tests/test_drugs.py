@@ -55,7 +55,7 @@ def test_save_as_new_keeps_preferences_but_not_the_old_drugs_analogs(tmp_path):
     spec = drugs.build({**FORM, "name": "Torevia XR"}, "Joshua", base=base, now=NOW)
     assert spec["preferences"] == {"text": 2.0} and "expected_analogs" not in spec
     path = drugs.save(spec, tmp_path, "torevia_xr", taken=["torevia"])
-    assert path.read_text().startswith("# Saved from the Analog Finder app")
+    assert path.read_text().startswith("# Saved from the Analog Explorer app")
     assert yaml.safe_load(path.read_text())["target"]["launch_date"] == "2027-06"
     t = load_target("torevia_xr", tmp_path)                                         # the finder reads it as is
     assert t.name == "Torevia XR" and t.order_of_entry == 5 and t.n_competitors == 4

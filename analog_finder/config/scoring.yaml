@@ -1,4 +1,4 @@
-# Analog Finder defaults (docs/implementation_plan.md). A scenario overrides any key it names
+# Analog Explorer defaults (docs/implementation_plan.md). A scenario overrides any key it names
 # (analog_finder/scenarios/<scenario>.yaml): `preferences` for feature weights, `config` for anything else.
 # Keys a scenario doesn't name keep these values.
 

@@ -21,7 +21,7 @@ VIEWS = {"forecaster": ("Enter your drug, find the past launches most like it an
 
 _, mid, _ = st.columns([1, 2.2, 1])
 with mid:
-    ui.header("Analog Finder", "Choose your view to start.")
+    ui.header("Analog Explorer", "Choose your view to start.")
     with st.form("sign-in", border=False):
         name = st.text_input("Your name", value=st.session_state.get("last_name", ""), key="sign_in_name",
                              placeholder="Saved with each decision")

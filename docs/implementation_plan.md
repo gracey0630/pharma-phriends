@@ -1,10 +1,10 @@
-# Analog Finder — Implementation Plan
+# Analog Explorer — Implementation Plan
 
 Nov 17, 2026
 
 ## Context and goal
 
-We build the Analog Finder as a new folder, `analog_finder/`, one component at a time in the order below. Each step merges as its own PR, with tests and docs, before the next step starts.
+We build the Analog Explorer as a new folder, `analog_finder/`, one component at a time in the order below. Each step merges as its own PR, with tests and docs, before the next step starts.
 
 **Why now:** the data pipeline (`pipeline/`) is built:
 
@@ -18,7 +18,7 @@ Journey step 2 (find comparable launches) and step 4 (weighted uptake curve) don
 **The two stages in the diagram:**
 
 1. **Label Research Agent:** take the analog list, pull facts from approved sources only, write a labeled CSV that a person reviews.
-2. **Analog Finder:** embed the analogs and the target drug, rank them by similarity, write a summary for each of the top 5, have the forecaster confirm or reject each (a rejection fetches the next candidate), then show the uptake curve weighted by similarity.
+2. **Analog Recommender:** embed the analogs and the target drug, rank them by similarity, write a summary for each of the top 5, have the forecaster confirm or reject each (a rejection fetches the next candidate), then show the uptake curve weighted by similarity.
 
 **Finished means:** `python -m analog_finder.finder --scenario torevia` runs end to end on the example drug, the Streamlit app runs both stages, and all checks in [Final verification](#final-verification) pass. A rejected candidate loops back to a new summary, and only confirmed analogs reach the weighted curve.
 
@@ -56,7 +56,7 @@ analog_finder/
 ├── io.py                     load processed tables + APPROVED evidence; write scenario outputs
 ├── llm.py                    thin Gemini wrapper; FakeLLM for tests and offline runs
 │
-├── finder/                   STAGE 2: Analog Finder
+├── finder/                   STAGE 2: Analog Recommender
 │   ├── target.py             load and check the target drug
 │   ├── filters.py            hard filters (D1, D2); holdout removal
 │   ├── embed.py              profile text → vector (TF-IDF and RxBERT, swappable)
@@ -79,7 +79,7 @@ analog_finder/
 │   ├── Home.py               streamlit run analog_finder/app/Home.py (sidebar + navigation)
 │   ├── state.py              what pages read and write; the finder session
 │   ├── ui.py                 shared styles and components
-│   ├── demo.py               demo data: sample reads + a sandbox under data/cache/
+│   ├── demo.py               demo data: a fixed review queue of 5 real reads + a sandbox under data/cache/
 │   └── views/                the pages (not pages/: see app.md)
 │       ├── overview.py       where the forecast stands
 │       ├── review.py         Stage 1 review screen
@@ -132,7 +132,7 @@ Each step lists its goal, the files it builds, what goes in and comes out, what 
 
 **Goal:** the docs describe what we're about to build, before any code.
 
-**Builds:** `decisions.md` (log D1–D8), `user_journey.md` (step 2: top 5 + confirm loop; step 4: similarity weights; remove the settled open question), `data_model.md` (`target_drug`, `analog_recommendations`, `analog_weights` columns; the agent in `analog_evidence`; `data/cache/` and `data/scenarios/`), `docs/analog_finder_architecture.png`, `.gitignore` (`data/cache/`), `.env.example` (`GEMINI_MODEL`, `SEC_USER_AGENT`).
+**Builds:** `decisions.md` (log D1–D8), `user_journey.md` (step 2: top 5 + confirm loop; step 4: similarity weights; remove the settled open question), `data_model.md` (`target_drug`, `analog_recommendations`, `analog_weights` columns; the agent in `analog_evidence`; `data/cache/` and `data/scenarios/`), `docs/architecture_diagram.png` (from Lucid, 2026-12-13), `.gitignore` (`data/cache/`), `.env.example` (`GEMINI_MODEL`, `SEC_USER_AGENT`).
 
 **Depends on:** PR #6 (`c/seed-review`) merged first, so its quote checker is on main.
 
@@ -160,7 +160,7 @@ Each step lists its goal, the files it builds, what goes in and comes out, what 
 
 **Done when:** `pytest` passes offline; loading Torevia's config prints merged weights.
 
-### Phase B — Analog Finder core (deterministic, offline)
+### Phase B — Analog Explorer core (deterministic, offline)
 
 #### Step 2. Target drug
 
@@ -406,7 +406,7 @@ The sums run over features that both the target and the analog have. A missing f
 
 #### Step 16. Final docs and demo
 
-**Builds:** `analog_finder/README.md` (how to run, contracts, links to component specs), `docs/status.md` current and a handoff note in `docs/log/`. No committed demo outputs (decisions.md 2026-12-11): the demo starts Torevia from an empty session, and the worked session is a test fixture (`analog_finder/tests/fixtures/scenarios/torevia/`).
+**Builds:** the root `README.md` (how to run and reproduce, linking the component specs; it replaced the planned `analog_finder/README.md`, 2026-12-12), `notebooks/reproduce_results.ipynb`, the executive memo (`docs/executive_memo/`), `docs/status.md` current and a handoff note in `docs/log/`. No committed demo outputs (decisions.md 2026-12-11): the demo starts Torevia from an empty session, and the worked session is a test fixture (`analog_finder/tests/fixtures/scenarios/torevia/`).
 
 **Done when:** every check in Final verification passes on a fresh clone.
 

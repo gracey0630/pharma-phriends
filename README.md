@@ -1,78 +1,81 @@
-# Pharma Phriends: Launch Analog and Input Tool
+# Analog Explorer
 
-Helps a forecasting team choose and defend the two inputs a launch forecast depends on: **how big the launch can get** (ceiling) and **how fast it gets there** (trajectory). It recommends comparable launches, sizes the market, and shows an illustrative curve with its limitations.
+A US launch forecast depends on two inputs: how big the brand can get (the **ceiling**) and how fast it gets there (the **trajectory**, usually Bass p and q borrowed from past launches). This tool helps a forecaster choose and defend the trajectory; the ceiling is out of scope. It finds comparable past launches and has the forecaster confirm 3–5 of them. It then turns their Medicaid uptake into a similarity-weighted curve with its full range. Every label fact behind a match is quoted, linked and approved by a person.
 
-## Docs
-| Doc | What's in it |
-|---|---|
-| [docs/user_journey.md](docs/user_journey.md) | What the tool does, step by step (draft, still changing) |
-| [docs/data_sources.md](docs/data_sources.md) | What to pull, from where, and when to check it's current |
-| [docs/data_model.md](docs/data_model.md) | Tables, dependencies, workstreams, build status |
-| [docs/decisions.md](docs/decisions.md) | Decision log and open questions |
-| [docs/implementation_plan.md](docs/implementation_plan.md) | How the Analog Finder is built: steps, agreed decisions, module contracts, final checks |
-| [docs/example_drug.md](docs/example_drug.md) | Torevia, the fictional example drug the demo runs on |
-| [docs/archive/](docs/archive/) | Earlier versions of the docs above |
-| [CLAUDE.md](CLAUDE.md) | Short project briefing (loaded automatically by Claude Code; useful for anyone) |
+<img src="docs/architecture_diagram.png" alt="Architecture: Stage 1, the Label Research Agent, reads approved sources and a person reviews each value; Stage 2, the Analog Recommender, ranks candidates for the target drug, the forecaster confirms them, and the tool shows the uptake curve. An optional LLM second opinion is shown beside the ranking only." width="75%">
 
-## Setup
-Requires Python 3.12+.
+**Final deliverables**
+- [Executive memo](docs/executive_memo/executive_memo.pdf): the team's 3-page write-up: problem, approach, results, recommendations for label reviewers and forecasters, limitations.
+- [Walkthrough notebook](notebooks/reproduce_results.ipynb): reruns every result below, offline, in under a minute.
+- The app: `streamlit run analog_finder/app/Home.py`.
+
+**Scope:** US only; novel brands (new molecular entity or new biologic) approved 2010 onward, first indication, no generic within 3 years; pharmacy-dispensed, oral or self-injected. The unit is dispensed prescriptions (TRx) from Medicaid State Drug Utilization Data (SDUD). Details: [user_journey.md](docs/user_journey.md).
+
+## Quick start (offline, no API key)
+You need git and Python 3.12+. The data the notebook and the app read is committed, so nothing has to be downloaded or rebuilt.
+
 ```bash
-git clone https://github.com/gracey0630/pharma-phriends && cd pharma-phriends
-python3 -m venv .venv && source .venv/bin/activate   # or: conda create -n pharma python=3.12 && conda activate pharma
-pip install -r requirements.txt
-cp .env.example .env                                  # fill in API keys
+git clone https://github.com/gracey0630/pharma-phriends.git && cd pharma-phriends
+python3.13 -m venv .venv && source .venv/bin/activate      # any Python 3.12+
+pip install -r notebooks/requirements.txt                    # the whole project plus Jupyter
+pytest analog_finder/tests -q                                # all pass, offline
+jupyter lab notebooks/reproduce_results.ipynb                # then Run > Run All Cells
+streamlit run analog_finder/app/Home.py                      # the app, at http://localhost:8501
 ```
-If `python3 --version` is older than 3.12 (macOS ships 3.9), install a newer one first, e.g. `brew install python@3.13`, and create the venv with `python3.13 -m venv .venv`.
 
-## Build the data
-```bash
-python -m pipeline.build            # everything: FDA files, SDUD, RxClass -> data/processed/analogs.csv
-python -m pipeline.build --refresh  # re-download every source first (do this before a final build)
-```
-The first run downloads ~1 GB and takes about an hour, mostly SDUD at ~3.5 min per year. Later runs reuse `data/raw/` and take a few minutes. `data/processed/` is committed, so you only need to rebuild to refresh or change the data. Output tables and columns: [data_model.md](docs/data_model.md#v1-analog-table-current-spec). Current status and next steps: [CLAUDE.md](CLAUDE.md#status--handoff).
+<details>
+<summary>Setup problems</summary>
 
-## Analog Finder (in progress)
-Lives in `analog_finder/`, reads `data/processed/`, and runs in two stages: a Label Research Agent that reads approved sources and writes unapproved evidence rows for review, and the finder that ranks analogs for a target drug, has the forecaster confirm 3–5, and builds a similarity-weighted uptake curve. Plan and build order: [implementation_plan.md](docs/implementation_plan.md); one spec per component in `analog_finder/docs/components/`.
-```bash
-pip install -r analog_finder/requirements.txt          # includes the pipeline's requirements
-pytest analog_finder/tests                             # offline; no API key needed
-python -m analog_finder.io --scenario torevia          # merged config + what loads (step 1)
-```
-Without `GEMINI_API_KEY` in `.env` the finder uses a fake model and still runs. With a key, also set `GEMINI_MODEL`.
-On Apple silicon, build the venv from a native Python: `.venv/bin/python -c "import platform; print(platform.machine())"` should print `arm64`. An Intel Anaconda install prints `x86_64`, and then some packages (e.g. `cryptography`, needed by google-genai) try to build from source and fail.
+- **Python older than 3.12** (macOS ships 3.9): install a newer one first, e.g. `brew install python@3.13`.
+- **Apple silicon:** build the venv from a native Python (`python -c "import platform; print(platform.machine())"` prints `arm64`). An Intel Anaconda Python makes some packages (e.g. `cryptography`) build from source and fail.
+- **Linux without a GPU:** install the CPU build of torch first, as CI does: `pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu`. Torch is used only by the optional RxBERT embedder.
+- Only the tests and the app: `pip install -r analog_finder/requirements.txt` is enough.
+</details>
 
-Run the finder (steps 2–9; offline, no API key):
-```bash
-python -m analog_finder.finder --scenario torevia                 # interactive: confirm / reject the top 5
-python -m analog_finder.finder --scenario torevia --auto-confirm  # take the top 5 as ranked
-python -m analog_finder.finder --scenario torevia --summaries auto   # candidate cards from Gemini if a key is set (step 13)
-python -m analog_finder.finder --scenario torevia --holdout latuda_oral --auto-confirm   # evaluation-style run
-python -m analog_finder.evaluate                                  # leave-one-out evaluation (step 8), ~20 s
-python -m analog_finder.evaluate --embedders tfidf rxbert         # compare embedders (step 9; downloads RxBERT once)
-python -m analog_finder.research.queue --scenario torevia         # label reads still needed, in order (step 10)
-python -m analog_finder.research --analogs latuda_oral            # label research agent (step 11); writes only with a Gemini key
-streamlit run analog_finder/app/Home.py                           # app: overview, review, finder, uptake curve (steps 12, 14)
-python -m analog_finder.app.demo                                  # rebuild the app's demo sample reads (from the ORIG labels)
-```
-Outputs: `data/scenarios/torevia/` (`analog_recommendations.csv`, `analog_weights.csv`, `uptake_curve.csv`); `--until filters|embed|score|loop` stops early; `--resume` continues a saved session. The app opens in **Demo data** mode while there's no `GEMINI_API_KEY` (sample label reads and the Torevia session in a sandbox under `data/cache/app_demo/`; the team's files aren't written); switch to **Team files** in the sidebar to work on the real files.
+## Results
+The notebook reruns each result and checks it against the value recorded in the docs; its last cell fails if any differs. "Error" is the mean absolute gap between predicted and actual share of peak per quarter over the first 3 years (Q0–Q12); lower is better.
 
-## Working together
-- Workstreams (0, A–E) and what each owns: [data_model.md](docs/data_model.md#workstreams).
-- Small tasks (doc edits, a few evidence rows, small fixes) go straight to `main`: pull first, commit small, push. Bigger work (multi-day, new `pipeline/` modules, rule changes, rebuilding `data/processed/`) gets a branch named `<workstream>/<topic>` and a PR. Analog Finder steps are one PR each, branch `<initials>/step-<NN>-<name>`. Details in [CLAUDE.md](CLAUDE.md#workflow).
-- If your change affects a rule, table or journey step, update the doc in the same commit or PR.
-- Settled an open question? Add it to the log in [decisions.md](docs/decisions.md) and remove it from the list.
+| Result | Rerun | Expected |
+|---|---|---|
+| The analog pool | notebook §1 | 426 launches; 261 usable curves (213 oral, 48 sc); 268 Bass fits, 106 weak |
+| Torevia's top candidates | notebook §2 | Rexulti 0.88, Vraylar 0.84, Nuplazid 0.82, Caplyta 0.81, Latuda 0.76, Lybalvi 0.69 |
+| Torevia's uptake curve (Nuplazid rejected, 5 confirmed) | notebook §3 | year 3 ≤ 0.49 of peak (range 0.19–0.80) vs 0.60 for the typical oral launch |
+| Leave-one-out accuracy, 258 launches | notebook §4, `python -m analog_finder.evaluate` | finder 0.173 vs typical drug 0.169; paired +0.004 (95% interval −0.010 to +0.020); finder closer for 48% |
+| Accuracy by therapeutic area | notebook §4 | nervous system (41 launches): 0.132 vs 0.152, closer for 61%, interval spans 0 |
+| Label reads on vs off (step 15) | notebook §4, `python -m analog_finder.evaluate --evidence` | 44 launches with their own reads: 0.154 off, 0.158 on, +0.004 (−0.012 to +0.020); no measurable change, kept on as a caveat |
+| Backtests of Torevia's analogs | notebook §5, `python -m analog_finder.backtest caplyta_oral` | Caplyta 0.091 vs 0.189; Latuda 0.132 vs 0.224; finder closer for 4 of 5 |
+| Label Research Agent and review | notebook §6 | 96 agent values for 41 analogs, all approved, 17 edited first; 4 seed launch dates rejected |
+| RxBERT instead of TF-IDF (433 MB download, not in the notebook) | `python -m analog_finder.evaluate --embedders tfidf rxbert` | 0.177; misses the adoption bar, TF-IDF stays |
+| The AI's blind second opinion (needs a key) | `python -m analog_finder.finder --scenario torevia --llm-rank --until score` | same top 6; 4 of the top 5 and 8 of the top 10 agree, Spearman +0.90 (one live run, 2026-12-13) |
 
-## Layout
-```
-data/
-├── raw/<source>/   downloads, unchanged, + manifest (gitignored)
-├── reference/      approved / manual tables (analog_evidence, epi_funnel)
-├── processed/      tables built by code (committed): analogs.csv, sdud_quarterly.csv, ndc_map.csv,
-│                   launch_curves.csv, analog_features.csv, bass_fits.csv, indication_history.csv,
-│                   medicaid_enrollment.csv, checks.md
-├── scenarios/<s>/  per-forecast outputs from the finder (committed for torevia only)
-└── cache/          embedding cache (gitignored)
-docs/               user journey, sources, data model, decisions, implementation plan, example drug; archive/
-pipeline/           build code: fda, sdud, ndc, rxclass, enrollment, curves, features, bass, labels, build, checks
-analog_finder/      config/, scenarios/ (target drug profiles), finder/, research/, app/, tests/, docs/components/
-```
+`SAVE_FIGURES = True` in the notebook's first cell redraws the figures (`docs/executive_memo/figures/`).
+
+## Use the app
+Sign in with your name and a view (no password; it's a demo):
+- **Forecaster:** Drug profile (Torevia, Cefrava, or a new drug) → Find analogs (confirm or reject candidates; an optional AI second opinion) → Uptake curve (the weighted curve and a one-drug PDF memo). Overview and Backtest too.
+- **Label reviewer:** Review label reads: approve, edit or reject each value the agent read.
+
+The sidebar's data mode decides what gets written:
+- **Demo data:** a sandbox with a fixed review queue of 5 real label reads. Nothing in the repo changes; "Reset demo data" starts it again.
+- **Team files:** writes `data/reference/` and the drug files like the CLI. Commit a review or a new drug on purpose, never demo clicks in `data/scenarios/`.
+
+## Optional: API keys
+`cp .env.example .env` (gitignored), then fill in:
+- `GEMINI_API_KEY`, `GEMINI_MODEL`: the Label Research Agent (CLI, or "Run the Label Research Agent" on the review page, with a cost cap) and the AI second opinion.
+- `SEC_USER_AGENT`: launch dates from SEC EDGAR.
+
+Commands and costs are in [CLAUDE.md](CLAUDE.md#how-to-run).
+
+## Optional: rebuild the data
+`data/processed/` is committed. `python -m pipeline.build --refresh` re-downloads every source (~600 MB, 1–1.5 h) and rebuilds; don't commit a rebuild from old downloads. `data/processed/checks.md` is the validation report; sources and freshness rules are in [data_sources.md](docs/data_sources.md).
+
+## Known limitations
+The memo's limitations and [status.md](docs/status.md#known-issues) have the full list. The ones that matter most:
+- **Medicaid only.** Commercial or Medicare uptake may differ. Suppressed SDUD counts (< 11 Rx) are imputed at 5 and a quarter with no row counts as 0; CMS hasn't confirmed either reading.
+- **No average accuracy gain yet.** Matched analogs aren't closer to actual launches than the typical-drug curve, and the reviewed label reads didn't measurably change that (step 15).
+- **Label reads exist only for the seed 8 and Torevia's 37 nervous-system analogs** (40 of Torevia's 213 candidates have one). Below the top six the ranking favors drugs that have reads.
+- **Not a forecast.** There's no ceiling (epi funnel), access, persistence or Monte Carlo yet; the curve is share of peak, so it describes speed, not size.
+
+## Docs and team
+- [docs/status.md](docs/status.md): what exists, known issues, open items. [docs/decisions.md](docs/decisions.md): decision log. [analog_finder/docs/components/](analog_finder/docs/components/): one spec per module. [docs/log/](docs/log/): handoff notes.
+- Christina, Gabrielle, Grace and Joshua. Working rules: [CLAUDE.md](CLAUDE.md#workflow).

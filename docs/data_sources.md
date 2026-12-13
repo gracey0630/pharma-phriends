@@ -21,7 +21,7 @@ What to pull. Tables built from these are in [data_model.md](data_model.md).
 | 11 | [Orange Book](https://www.fda.gov/drugs/drug-approvals-and-databases/orange-book-data-files) + [Purple Book](https://purplebooksearch.fda.gov/) | tab-separated / CSV | Generic/biosimilar entry (distortion flag). v1 uses Purple Book (351(k) products) + Drugs@FDA ANDAs to find generic NDCs, then SDUD for the entry quarter; Orange Book not used yet | Flags | Monthly: re-download; Purple Book URL is per month (update it in `pipeline/fda.py`) |
 | 12 | Medicaid & CHIP enrollment (data.medicaid.gov, "State Medicaid and CHIP Applications, Eligibility Determinations, and Enrollment Data") | API | Enrollment-shock flag (no curve normalization in v1) | Flags | Monthly; record last-modified |
 | 13 | [Medicare Part D Spending by Drug](https://data.cms.gov/summary-statistics-on-use-and-payments/medicare-medicaid-spending-by-drug/medicare-part-d-spending-by-drug) | CSV per release | Days-supply cross-check (units per claim) | Optional | New release yearly |
-| 14 | SEER, CDC (NHANES, BRFSS, WONDER), GBD, literature | web / tables / papers | Full epi funnel (optional ceiling path) | Optional | SEER updates each April; save a copy |
+| 14 | SEER, CDC (NHANES, BRFSS, WONDER), GBD, literature | web / tables / papers | Full epi funnel (ceiling; out of scope, not used) | Not used | SEER updates each April; save a copy |
 | 15 | Treatment guidelines (e.g. NCCN) | read manually | Line-of-therapy definitions | Reference | Check version cited |
 
 **Out of scope for now:** Medicaid Spending by Drug, Part D formulary files, NADAC (fills conversion, access scenarios and pricing aren't in the demo).
@@ -57,7 +57,7 @@ Sources 6–10 (original approval labels, ClinicalTrials.gov, press releases / S
 - Raw files go to `data/raw/<source>/` (gitignored), unchanged.
 - **Manifest per source:** URL, download date, version / last-modified, file hash, row count. This is how stale files are caught.
 - Re-download FDA and CMS files right before any final build.
-- Throttle APIs (~1–2 req/s), descriptive `User-Agent`, keys in `.env` (incl. `GEMINI_MODEL` and `SEC_USER_AGENT` for the Analog Finder; never commit your own `SEC_USER_AGENT`).
+- Throttle APIs (~1–2 req/s), descriptive `User-Agent`, keys in `.env` (incl. `GEMINI_MODEL` and `SEC_USER_AGENT` for the Analog Explorer; never commit your own `SEC_USER_AGENT`).
 
 ## Data limits to state in the app
 - Pharmacy-dispensed drugs only; no medical-benefit (clinic-administered) data.

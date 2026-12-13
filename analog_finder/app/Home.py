@@ -1,4 +1,4 @@
-"""Analog Finder app, the entry point. Run from the repo root:  streamlit run analog_finder/app/Home.py
+"""Analog Explorer app, the entry point. Run from the repo root:  streamlit run analog_finder/app/Home.py
 
 Sets up the page, the logo, the shared sidebar (drug, your name, data) and the navigation, then runs the page.
 The app opens on Sign in (views/sign_in.py: your name and your view) unless ANALOG_FINDER_ROLE fixes the role; the
@@ -30,7 +30,7 @@ import streamlit as st  # noqa: E402
 
 from analog_finder.app import demo, state, ui  # noqa: E402
 
-st.set_page_config(page_title="Analog Finder", page_icon=str(HERE / "static" / "favicon.svg"), layout="wide",
+st.set_page_config(page_title="Analog Explorer", page_icon=str(HERE / "static" / "favicon.svg"), layout="wide",
                    initial_sidebar_state="expanded")
 st.logo(str(HERE / "static" / "logo.svg"), icon_image=str(HERE / "static" / "mark.svg"), size="large")
 ui.style()

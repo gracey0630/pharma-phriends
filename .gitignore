@@ -1,6 +1,6 @@
 # cached API responses (large, re-creatable)
 data/raw/
-# analog finder embedding cache (rebuilt in minutes)
+# Analog Explorer embedding cache (rebuilt in minutes)
 data/cache/
 # finder runs with --holdout (evaluation); only the demo scenario outputs are committed
 data/scenarios/*-holdout-*/

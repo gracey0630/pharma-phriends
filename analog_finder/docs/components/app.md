@@ -1,5 +1,5 @@
 # app (steps 12 and 14, with step 13's cards)
-Purpose: the Analog Finder in the browser. A forecaster enters or picks the drug, sees where the work stands, reviews the agent's label reads, confirms or rejects candidates with a summary card each, and gets the similarity-weighted uptake curve. Every page shows what the code modules compute; none re-implements a rule.
+Purpose: the Analog Explorer in the browser. A forecaster enters or picks the drug, sees where the work stands, reviews the agent's label reads, confirms or rejects candidates with a summary card each, and gets the similarity-weighted uptake curve. Every page shows what the code modules compute; none re-implements a rule.
 
 Run from the repo root: `streamlit run analog_finder/app/Home.py`.
 
@@ -79,7 +79,7 @@ Based on [impeccable](https://github.com/pbakaus/impeccable)'s product-UI guidan
 Depends on: streamlit 1.67.0 and altair (already in `analog_finder/requirements.txt` through streamlit). No new packages.
 
 Open questions:
-- One reviewer per batch still commits the evidence file (Working agreements); the app doesn't lock it. Decides: team, if two people start reviewing at once in step 15.
+- One reviewer per batch still commits the evidence file (Working agreements); the app doesn't lock it. Decides: team, if two people ever review at once (the 2026-12-11 review was one person).
 - Correcting an approved value in the app (review.md's open question).
 
 Done when: saving a new drug on the Drug profile page lists it in the sidebar and Find analogs scores it ✅ (`tests/test_app.py`; in the browser 2026-12-09, a mock migraine drug in Demo data, with a live second opinion); rejecting a candidate shows the 6th-ranked one with a new card ✅ (`tests/test_app.py`, and in the browser); confirming 5 shows the weighted curve, band, Bass table and caveats ✅ (the worked session; `tests/test_app.py` checks 3 and the resumed 5); every page runs headless ✅.
