@@ -31,7 +31,8 @@ ui.header(f"{t.name} launch analogs",
 with st.container(horizontal=True, gap="small"):
     if state.mode() == "demo":
         st.badge("Demo data", icon=":material/science:", color="orange",
-                 help="Sample agent reads in a sandbox copy; the team's files aren't changed.")
+                 help="A fixed demo set of real label reads, a few left to review, in a sandbox copy; the team's files "
+                  "aren't changed.")
     label, why = state.card_source(fd)
     st.badge(label, icon=":material/description:", color="gray", help=why)
 st.space("small")

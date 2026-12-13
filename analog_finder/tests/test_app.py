@@ -222,20 +222,64 @@ def test_backtest_page_runs_the_full_backtest_on_request(run_app, team_evidence,
     assert metrics["Finder closer on"] == "67%" and metrics["Typical drug, median gap"] == "0.190"
 
 
-def test_demo_sandbox_copies_and_never_writes_the_team_files(tmp_path, team_evidence):
+def test_demo_sandbox_copies_the_frozen_file_and_never_the_team_files(tmp_path, team_evidence):
+    """decisions.md 2026-12-11: the sandbox starts from demo_evidence.csv alone, made once and kept until reset."""
     original = team_evidence.read_bytes()
-    sample = pd.read_csv(demo.ROWS, dtype=str, keep_default_na=False)
-    copy = demo.evidence_copy(team_evidence, sandbox=tmp_path / "sandbox")
-    rows = pd.read_csv(copy, dtype=str, keep_default_na=False)
-    assert len(rows) == len(pd.read_csv(team_evidence)) + len(sample)
-    assert demo.evidence_copy(team_evidence, sandbox=tmp_path / "sandbox") == copy   # made once, then kept
-    assert len(pd.read_csv(copy)) == len(rows)
+    copy = demo.evidence_copy(sandbox=tmp_path / "sandbox")
+    assert copy.read_bytes() == demo.ROWS.read_bytes()
+    copy.write_bytes(copy.read_bytes().replace(b",false,", b",true,", 1))             # a decision made in the demo
+    decided = copy.read_bytes()
+    assert demo.evidence_copy(sandbox=tmp_path / "sandbox") == copy and copy.read_bytes() == decided
+    (tmp_path / "sandbox" / "demo_evidence.sha256").write_text("an older demo file\n")  # pulled a new demo file
+    (tmp_path / "sandbox" / "scenarios").mkdir()
+    assert demo.evidence_copy(sandbox=tmp_path / "sandbox").read_bytes() == demo.ROWS.read_bytes()
+    assert not (tmp_path / "sandbox" / "scenarios").exists()                          # the whole sandbox starts again
     assert team_evidence.read_bytes() == original
-    assert set(sample.approved) == {"false"} and set(sample.extracted_by) == {"agent:fake"}
-    root = demo.scenarios_dir(COMMITTED.parent, "torevia", sandbox=tmp_path / "sandbox")
+    root = demo.scenarios_dir(tmp_path / "no-outputs", "torevia", sandbox=tmp_path / "sandbox")
+    assert (root / "torevia").is_dir() and not list((root / "torevia").glob("*.csv"))  # Torevia starts empty
+    root = demo.scenarios_dir(COMMITTED.parent, "torevia", sandbox=tmp_path / "sandbox2")
     assert sorted(f.name for f in (root / "torevia").glob("*.csv")) == sorted(f.name for f in COMMITTED.glob("*.csv"))
     demo.reset(tmp_path / "sandbox")
     assert not (tmp_path / "sandbox").exists()
+
+
+def test_demo_file_waits_on_exactly_the_demo_rows():
+    """The demo's review queue: the 5 reads in demo.DEMO_ROWS, each the agent's original (unreviewed) read; every
+    other row is decided, so the queue is short and fixed."""
+    rows = pd.read_csv(demo.ROWS, dtype=str, keep_default_na=False)
+    waiting = rows[rows.approved == "false"]
+    assert set(zip(waiting.analog_id, waiting.field)) == set(demo.DEMO_ROWS) and len(waiting) == len(demo.DEMO_ROWS)
+    assert set(rows.approved) == {"true", "false", "rejected"}
+    assert (waiting.approved_by == "").all() and (waiting.approved_at == "").all()
+    w = waiting.set_index(["analog_id", "field"])
+    assert "Adjunctive treatment of major depressive disorder" in w.loc[("rexulti_oral", "line_of_therapy"), "quote"]
+    assert w.loc[("nurtecodt_oral", "dosing_frequency"), "value"] == "as needed (maximum once per 24 hours)"
+    from analog_finder.research import review
+    assert review.is_forecast("launch_date", w.loc[("tremfya_sc", "launch_date"), "quote"])
+
+
+def test_demo_review_queue_and_the_count_above_the_cards(run_app, tmp_path):
+    """Demo story: the review page waits on the 5 demo reads. Only approved reads are scored, so while Caplyta's line
+    of therapy waits Caplyta ranks 6th; approving it brings Caplyta into the top 5 (decisions.md 2026-12-11)."""
+    from analog_finder.research import review
+    ev = demo.evidence_copy(sandbox=tmp_path / "sandbox")
+    at = run_app("views/review.py", ev, reviewer="Grace")
+    assert not at.exception and review.counts(review.load(ev))["waiting"] == 5
+
+    def finder():
+        at = run_app("views/finder.py", ev, scenario_out=tmp_path / f"out{len(list(tmp_path.glob('out*')))}")
+        assert not at.exception
+        [c] = [c.value for c in at.caption if c.value.startswith("Label reads behind these")]
+        return shown(at), c
+    top, line = finder()
+    assert "caplyta_oral" not in top and "lybalvi_oral" in top
+    assert "2 waiting" in line and "Only approved reads are scored." in line    # Rexulti's line, Lybalvi's count
+    rows = review.load(ev)
+    r = rows[(rows.analog_id == "caplyta_oral") & (rows.field == "line_of_therapy")].iloc[0]
+    review.decide(ev, int(r.row), r.fingerprint, "approve", "Grace")
+    top, line = finder()
+    assert "caplyta_oral" in top and "lybalvi_oral" not in top
+    assert "1 waiting" in line
 
 
 def test_finder_blind_ranking_toggle(run_app, team_evidence, monkeypatch):

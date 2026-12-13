@@ -65,7 +65,8 @@ ui.header("Review label reads",
           "quote; for launch dates and competitor counts, open the source.")
 if state.mode() == "demo":
     st.badge("Demo data", icon=":material/science:", color="orange",
-             help="Sample agent reads in a sandbox copy; the team's files aren't changed.")
+             help="A fixed demo set of real label reads, a few left to review, in a sandbox copy; the team's files "
+                  "aren't changed.")
 if "review_flash" in st.session_state:  # set by the last decision; shown before any st.stop() below
     st.toast(st.session_state.pop("review_flash"), icon=":material/check_circle:")
 
@@ -181,9 +182,10 @@ with right, st.container(border=True):
     elif need:
         st.caption(":material/rule: The quote isn't verbatim on its source: check the value against the source.")
     if review.is_forecast(r["field"], r["quote"]):
-        st.warning("This quote reads like a forecast (e.g. \"expected\", \"plans to\", \"will be available\" or "
-                   "[excerpt, verify]), not a launch. Approve only if the source confirms the drug actually launched; "
-                   f"otherwise reject with \"{review.FORECAST_REASON}\".", icon=":material/event_busy:")
+        cues = ", ".join(review.forecast_cues(r["quote"]))
+        st.warning(f"This quote reads like a forecast ({cues}), not a launch. Approve only if the source confirms the "
+                   f"drug actually launched; otherwise reject with \"{review.FORECAST_REASON}\".",
+                   icon=":material/event_busy:")
 
     with st.form(key=f"form-{n}", border=False):
         if r["field"] == "line_of_therapy":
