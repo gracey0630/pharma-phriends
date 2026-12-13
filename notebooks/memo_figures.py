@@ -1,7 +1,7 @@
 """Figures for the executive memo and the README, drawn with matplotlib (already pinned).
 
-- flow_diagram(): how the tool works, built-ahead data and evidence on top, one forecast below. With modules=True
-  each box also names the code behind it (docs/analog_finder_architecture.png, plan step 0).
+- flow_diagram(): how the tool works, built-ahead data and evidence on top, one forecast below. No longer drawn by
+  the notebook: the repo's diagram is docs/architecture_diagram.png, from the team's Lucid document (2026-12-13).
 - uptake_chart(): a drug's similarity-weighted uptake curve, the range of its analogs and the typical-drug curve.
 
 Colours follow the app (analog_finder/app/ui.py): teal for the drug's curve, ink for the typical drug, burgundy
