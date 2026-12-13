@@ -201,10 +201,16 @@ def excerpt(quote, source, url=None, meta=None, list_breaks=False):
             f"<blockquote>{text}</blockquote></figure>")
 
 
+def reader_name(by):
+    """The reader as shown: an agent's model name alone ('agent:gemini:gemini-4-hydrogen' -> 'gemini-4-hydrogen');
+    the file keeps the full extracted_by."""
+    return by.split(":")[-1] if by.startswith("agent:") else by
+
+
 def provenance(source, by, when=None):
-    """Two short lines: the source ('SEC filing · sec.gov'), then who read it ('Read by agent:gemini on 2026-11-19');
-    an agent's name is set apart, as the reviewer judges an agent's read differently from a person's."""
-    who = f"<b>{esc(by)}</b>" if by else "unknown"
+    """Two short lines: the source ('SEC filing · sec.gov'), then who read it ('Read by gemini-4-hydrogen on
+    2026-11-19'); the reader's name is set apart, as the reviewer judges an agent's read differently from a person's."""
+    who = f"<b>{esc(reader_name(by))}</b>" if by else "unknown"
     on = f" on {esc(when)}" if when else ""
     st.html(f'<div class="af-prov"><div>{esc(source)}</div><div class="af-prov-by">Read by {who}{on}</div></div>')
 

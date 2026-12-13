@@ -1,8 +1,8 @@
 """What the app reads and writes, and the finder session it keeps between reruns.
 
-Data mode (sidebar): "demo" works on a sandbox (the real evidence plus sample agent reads, and the finder's
-decisions, under data/cache/app_demo/) and never writes the team's files; "live" reads and writes them as the CLI
-does. Default: demo while there's no GEMINI_API_KEY, live once there is (demo.py).
+Data mode (sidebar): "demo" works on a sandbox (demo_evidence.csv, real reads with 5 left waiting, and the
+finder's decisions, under data/cache/app_demo/) and never writes the team's files; "live" reads and writes them as
+the CLI does. Default: demo while there's no GEMINI_API_KEY, live once there is (demo.py).
 
 Tests point a page at temp files by setting `evidence_path` and `scenario_out` in session state.
 
@@ -143,7 +143,7 @@ def evidence_path():
     if st.session_state.get("evidence_path"):
         return Path(st.session_state["evidence_path"])
     real = review.evidence_path()
-    return demo.evidence_copy(real) if mode() == "demo" else real
+    return demo.evidence_copy() if mode() == "demo" else real
 
 
 def scenarios_out(name):
@@ -319,6 +319,29 @@ def characteristics(fd, analog_id, card):
                 row["note"] = "Not counted: only approved reads are scored."
         out.append(row)
     return out
+
+
+def read_counts(analog_ids):
+    """How the label reads behind the scored characteristics (line of therapy, dosing, # competitors) stand for
+    these analogs: {approved, waiting, rejected, none}, one per analog and field, as the cards show them (`_read`)."""
+    rows, out = evidence_rows(), {"approved": 0, "waiting": 0, "rejected": 0, "none": 0}
+    for analog_id in analog_ids:
+        for field, _ in READ_FIELDS.values():
+            out[_read(rows, analog_id, field)[1]] += 1
+    return out
+
+
+def read_counts_line(fd, analog_ids):
+    """The sentence above the cards: only approved reads are scored (decisions.md 2026-12-11)."""
+    c, n = read_counts(analog_ids), len(analog_ids)
+    total = 3 * n
+    parts = [f"{c['approved']} of {total} approved"]
+    parts += [f"{c[k]} {label}" for k, label in (("waiting", "waiting"), ("rejected", "rejected"), ("none", "not read"))
+              if c[k]]
+    tail = ("Only approved reads are scored." if fd.config["use_evidence"]
+            else "None are scored yet (use_evidence off).")
+    return (f"Label reads behind these {n} analog{'s' if n != 1 else ''} (line of therapy, dosing, # competitors): "
+            + ", ".join(parts) + f". {tail}")
 
 
 def card_source(fd):

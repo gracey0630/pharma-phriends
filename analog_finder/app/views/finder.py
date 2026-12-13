@@ -202,6 +202,7 @@ main, side = st.columns([1.9, 1], gap="large")
 with main:
     if q.open:
         st.subheader(f"To decide ({len(q.open)})", anchor=False)
+        st.caption(state.read_counts_line(fd, q.open))
         if not who:
             st.info("Type your name in the sidebar to confirm or reject: it's saved with each decision.",
                     icon=":material/badge:")
