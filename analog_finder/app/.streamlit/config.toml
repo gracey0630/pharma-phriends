@@ -1,4 +1,4 @@
-# Analog Finder theme. Streamlit reads this file because it sits next to the entry script (Home.py), whatever
+# Analog Explorer theme. Streamlit reads this file because it sits next to the entry script (Home.py), whatever
 # folder the app is started from. Design system: analog_finder/docs/components/app.md.
 
 [server]

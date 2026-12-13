@@ -1,4 +1,4 @@
-# Runs the Analog Finder's offline tests on every PR and every push to main
+# Runs the Analog Explorer's offline tests on every PR and every push to main
 # (CLAUDE.md, Workflow: "pytest analog_finder/tests stays green offline on main").
 # No secrets: the tests use FakeLLM, saved pages and fixtures, never the network or a Gemini key.
 name: tests

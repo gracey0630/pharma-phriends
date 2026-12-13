@@ -1,10 +1,10 @@
-# Analog Finder — Implementation Plan
+# Analog Explorer — Implementation Plan
 
 Nov 17, 2026
 
 ## Context and goal
 
-We build the Analog Finder as a new folder, `analog_finder/`, one component at a time in the order below. Each step merges as its own PR, with tests and docs, before the next step starts.
+We build the Analog Explorer as a new folder, `analog_finder/`, one component at a time in the order below. Each step merges as its own PR, with tests and docs, before the next step starts.
 
 **Why now:** the data pipeline (`pipeline/`) is built:
 
@@ -18,7 +18,7 @@ Journey step 2 (find comparable launches) and step 4 (weighted uptake curve) don
 **The two stages in the diagram:**
 
 1. **Label Research Agent:** take the analog list, pull facts from approved sources only, write a labeled CSV that a person reviews.
-2. **Analog Finder:** embed the analogs and the target drug, rank them by similarity, write a summary for each of the top 5, have the forecaster confirm or reject each (a rejection fetches the next candidate), then show the uptake curve weighted by similarity.
+2. **Analog Recommender:** embed the analogs and the target drug, rank them by similarity, write a summary for each of the top 5, have the forecaster confirm or reject each (a rejection fetches the next candidate), then show the uptake curve weighted by similarity.
 
 **Finished means:** `python -m analog_finder.finder --scenario torevia` runs end to end on the example drug, the Streamlit app runs both stages, and all checks in [Final verification](#final-verification) pass. A rejected candidate loops back to a new summary, and only confirmed analogs reach the weighted curve.
 
@@ -56,7 +56,7 @@ analog_finder/
 ├── io.py                     load processed tables + APPROVED evidence; write scenario outputs
 ├── llm.py                    thin Gemini wrapper; FakeLLM for tests and offline runs
 │
-├── finder/                   STAGE 2: Analog Finder
+├── finder/                   STAGE 2: Analog Recommender
 │   ├── target.py             load and check the target drug
 │   ├── filters.py            hard filters (D1, D2); holdout removal
 │   ├── embed.py              profile text → vector (TF-IDF and RxBERT, swappable)
@@ -160,7 +160,7 @@ Each step lists its goal, the files it builds, what goes in and comes out, what 
 
 **Done when:** `pytest` passes offline; loading Torevia's config prints merged weights.
 
-### Phase B — Analog Finder core (deterministic, offline)
+### Phase B — Analog Explorer core (deterministic, offline)
 
 #### Step 2. Target drug
 

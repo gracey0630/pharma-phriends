@@ -1,4 +1,4 @@
-# Analog Finder dependencies, on top of the pipeline's. Exact versions; to upgrade, change a pin in its own PR.
+# Analog Explorer dependencies, on top of the pipeline's. Exact versions; to upgrade, change a pin in its own PR.
 # Install: pip install -r analog_finder/requirements.txt
 -r ../requirements.txt
 google-genai==3.4.0

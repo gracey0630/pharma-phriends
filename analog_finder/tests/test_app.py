@@ -426,7 +426,7 @@ def sign_in(at, name, role):
 def test_the_app_opens_on_sign_in(team_evidence, tmp_path, monkeypatch):
     monkeypatch.setenv("ANALOG_FINDER_ROLE", "")
     at = landing(team_evidence, tmp_path)
-    assert not at.exception and at.title[0].value == "Analog Finder"
+    assert not at.exception and at.title[0].value == "Analog Explorer"
     assert "Torevia" not in page_text(at)                                           # a reviewer signs in here too
     for page in ["views/finder.py", "views/review.py"]:
         with pytest.raises(ValueError, match="Could not find a navigation page"):   # nothing else until signed in
@@ -453,7 +453,7 @@ def test_signing_in_as_reviewer_opens_the_review_page_only(team_evidence, tmp_pa
 def test_signing_in_needs_a_name(team_evidence, tmp_path, monkeypatch):
     monkeypatch.setenv("ANALOG_FINDER_ROLE", "")
     at = sign_in(landing(team_evidence, tmp_path), "  ", "forecaster")
-    assert not at.exception and at.title[0].value == "Analog Finder"
+    assert not at.exception and at.title[0].value == "Analog Explorer"
     assert "Enter your name" in at.error[0].value
 
 
@@ -461,7 +461,7 @@ def test_switch_role_goes_back_to_sign_in_with_the_name(team_evidence, tmp_path,
     monkeypatch.setenv("ANALOG_FINDER_ROLE", "")
     at = sign_in(landing(team_evidence, tmp_path), "Joshua", "forecaster")
     at = at.button(key="switch-role").click().run()
-    assert not at.exception and at.title[0].value == "Analog Finder"
+    assert not at.exception and at.title[0].value == "Analog Explorer"
     assert at.text_input(key="sign_in_name").value == "Joshua"
     at = sign_in(at, "Joshua", "reviewer")
     assert at.title[0].value == "Review label reads"

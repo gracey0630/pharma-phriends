@@ -66,7 +66,7 @@ The forecaster enters the profile on the app's **Drug profile** page, which save
   - Each value is saved with a verbatim quote, a link and a quote check, as an unapproved row; it never overwrites an approved row
   - A person approves, edits or rejects each value once, in the app's review screen or the spreadsheet. Only approved values are used in matching (D8; `use_evidence`, on since 2026-12-11; step 15 found no measurable change in accuracy and kept it on as a caveat, decisions.md 2026-12-13)
 
-**Analog Finder (Stage 2, at query time):**
+**Analog Recommender (Stage 2, at query time):**
 - **Hard filters** run first (D1, D2): only the usable analogs from the `checks.md` funnel (which already excludes generic entry in the first three years and late launches) in the target's route group. Possible label expansion and multi-route brands are **warnings** shown on the card, not exclusions.
 - **Similarity score** (D6): a hybrid of text similarity between profile texts (indication, class, route and form, plus approved label reads; RxBERT or TF-IDF) and one score per structured feature (ATC 4, ATC 3, therapeutic area, line of therapy, dosing frequency, # competitors, order of entry), combined with the forecaster's feature weights (D7). A feature the analog or target lacks is left out, not counted as a mismatch. Ranking is deterministic.
 - **Top 5, confirmed one at a time** (D3): each candidate is shown with a summary card. The forecaster confirms or rejects it; a rejection brings in the next-ranked candidate with a new card. The forecaster can stop at 3–5 confirmed. Every decision and reason is logged.

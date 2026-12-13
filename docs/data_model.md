@@ -89,7 +89,7 @@ Raw pulls (day 1)
 Stage 1 (Label Research Agent, analog_finder/research):
   approved sources ─► analog_evidence rows (approved=false) ─► human review ─► approved values
 
-Stage 2 (Analog Finder, query time, analog_finder/finder):
+Stage 2 (Analog Recommender, query time, analog_finder/finder):
   target_drug + analog_features + approved analog_evidence
     ─► hard filters ─► embeddings (data/cache) + hybrid score ─► top 5, confirm / reject ─► analog_recommendations
     ─► (confirmed 3–5) + launch_curves + bass_fits ─► analog_weights ─► uptake_curve ─► illustrative curve
@@ -291,10 +291,10 @@ Every ORIG approval under the route group's applications (`kind` = original), pl
 | **A. FDA & candidate pool** | `candidate_pool`, `indication_history`, `drug_master`, `exclusivity` | NME compilation, Drugs@FDA, NDC + excluded, RxClass, Orange/Purple Book | Setup | Day 1 |
 | **B. Medicaid utilization** | `ndc_map`, `sdud_quarterly`, `launch_curves`, `medicaid_enrollment` | SDUD whole years, enrollment | candidate_pool (for ndc_map) | Day 1 (downloads) |
 | **C. Evidence extraction & review** | `analog_evidence` (Label Research Agent `analog_finder/research/` + review page / sheet; plan steps 10–12, 15) | Approved sources: original labels, ClinicalTrials.gov, press releases / SEC, Novel Drug Approvals, REMS | candidate_pool | Day 1 (field definitions); extract once pool exists |
-| **D. Analog Finder** | `analog_features`, `analog_recommendations` (`analog_finder/finder/`: filters, embeddings, hybrid score, confirm loop, summary cards; plan steps 3–6, 8–9, 13–14) | — | A, B, C | Day 1 (design scoring on draft data) |
+| **D. Analog Explorer** | `analog_features`, `analog_recommendations` (`analog_finder/finder/`: filters, embeddings, hybrid score, confirm loop, summary cards; plan steps 3–6, 8–9, 13–14) | — | A, B, C | Day 1 (design scoring on draft data) |
 | **E. Market size & uptake** | `target_drug` schema, `market_size`, `epi_funnel`, `bass_fits`, `analog_weights`, `uptake_curve` (plan steps 2, 7) | SEER / CDC / literature (optional) | launch_curves (for bass_fits) | Day 1 (Zipf + Bass code) |
 
-The Analog Finder is built as one step = one PR in the order of [implementation_plan.md](implementation_plan.md#build-sequence); module handoffs are its [Shared contracts](implementation_plan.md#shared-contracts).
+The Analog Explorer is built as one step = one PR in the order of [implementation_plan.md](implementation_plan.md#build-sequence); module handoffs are its [Shared contracts](implementation_plan.md#shared-contracts).
 
 **Handoffs to agree on day 1**
 | Handoff | From → To | Fix early |
@@ -304,7 +304,7 @@ The Analog Finder is built as one step = one PR in the order of [implementation_
 | `target_drug` columns | E → D | Same fields and values as `analog_evidence` (so they can be compared) |
 | Long format | B → D, E | Column names above |
 
-**Milestones:** (1) Analog Finder: `target_drug` + `analog_features` → `analog_recommendations` (CLI end to end on Torevia at plan step 7); (2) uptake review: `launch_curves` → `bass_fits`, `analog_weights`, `uptake_curve`; (3) ceiling: `market_size`; (4) illustrative curve.
+**Milestones:** (1) Analog Explorer: `target_drug` + `analog_features` → `analog_recommendations` (CLI end to end on Torevia at plan step 7); (2) uptake review: `launch_curves` → `bass_fits`, `analog_weights`, `uptake_curve`; (3) ceiling: `market_size`; (4) illustrative curve.
 
 **Out of scope for now:** fills conversion, access scenarios, Monte Carlo (Part D spending, formulary files).
 

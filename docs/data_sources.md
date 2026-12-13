@@ -57,7 +57,7 @@ Sources 6–10 (original approval labels, ClinicalTrials.gov, press releases / S
 - Raw files go to `data/raw/<source>/` (gitignored), unchanged.
 - **Manifest per source:** URL, download date, version / last-modified, file hash, row count. This is how stale files are caught.
 - Re-download FDA and CMS files right before any final build.
-- Throttle APIs (~1–2 req/s), descriptive `User-Agent`, keys in `.env` (incl. `GEMINI_MODEL` and `SEC_USER_AGENT` for the Analog Finder; never commit your own `SEC_USER_AGENT`).
+- Throttle APIs (~1–2 req/s), descriptive `User-Agent`, keys in `.env` (incl. `GEMINI_MODEL` and `SEC_USER_AGENT` for the Analog Explorer; never commit your own `SEC_USER_AGENT`).
 
 ## Data limits to state in the app
 - Pharmacy-dispensed drugs only; no medical-benefit (clinic-administered) data.

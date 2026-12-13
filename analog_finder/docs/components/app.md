@@ -1,5 +1,5 @@
 # app (steps 12 and 14, with step 13's cards)
-Purpose: the Analog Finder in the browser. A forecaster enters or picks the drug, sees where the work stands, reviews the agent's label reads, confirms or rejects candidates with a summary card each, and gets the similarity-weighted uptake curve. Every page shows what the code modules compute; none re-implements a rule.
+Purpose: the Analog Explorer in the browser. A forecaster enters or picks the drug, sees where the work stands, reviews the agent's label reads, confirms or rejects candidates with a summary card each, and gets the similarity-weighted uptake curve. Every page shows what the code modules compute; none re-implements a rule.
 
 Run from the repo root: `streamlit run analog_finder/app/Home.py`.
 

@@ -8,7 +8,7 @@ Team project. Helps a pharma forecaster choose and defend the **trajectory** of 
 3. [docs/data_model.md](docs/data_model.md): tables, dependencies, workstreams, build status
 4. [docs/decisions.md](docs/decisions.md): decision log and open questions
 5. [docs/status.md](docs/status.md): what exists, known issues, open items
-6. [docs/implementation_plan.md](docs/implementation_plan.md): how the Analog Finder (`analog_finder/`) is built: 17 steps, one PR each, agreed decisions D1–D8, shared contracts between modules
+6. [docs/implementation_plan.md](docs/implementation_plan.md): how the Analog Explorer (`analog_finder/`) is built: 17 steps, one PR each, agreed decisions D1–D8, shared contracts between modules
 7. [docs/executive_memo/](docs/executive_memo/): the executive memo (the team's write-up, final deliverable); [notebooks/reproduce_results.ipynb](notebooks/reproduce_results.ipynb) reruns the results
 
 **The docs are the spec.** Build code to match them. If the design needs to change, change the doc in the same PR.
@@ -26,7 +26,7 @@ Team project. Helps a pharma forecaster choose and defend the **trajectory** of 
 - Suppressed SDUD rows (< 11 Rx) are imputed at 5 Rx (bounds 1 and 10, kept as `trx_low` / `trx_high`); `trx` is that mid estimate and `trx_reported` the visible sum. A quarter with no SDUD row is 0 TRx. Both readings are model assumptions, not confirmed with CMS
 - Indication, dosing and class come from the **original** approval label (Drugs@FDA ORIG), never DailyMed (current label)
 - Agent-extracted values are saved with quote + source link and need human approval before use; the agent fetches from the approved-source list only (data_sources.md) and never overwrites an approved row
-- The Analog Finder matches on approved evidence only. Ranking is deterministic; cards are templates, and the model's second opinion is shown beside the ranking, never changes it (D4)
+- The Analog Explorer matches on approved evidence only. Ranking is deterministic; cards are templates, and the model's second opinion is shown beside the ranking, never changes it (D4)
 - Folders: `data/raw/<source>/` downloads, unchanged, plus a manifest (gitignored); `data/reference/` manual / approved tables; `data/processed/` tables built by code; `data/scenarios/<scenario>/` per-forecast outputs (none committed: Torevia starts empty, its worked session is a test fixture; don't commit demo clicks); `data/cache/` embedding cache (gitignored)
 - Code: `pipeline/` builds the data; `analog_finder/` reads `data/processed/` and never changes the pipeline
 - Secrets in `.env` (gitignored); see `.env.example`
@@ -49,11 +49,11 @@ Team project. Helps a pharma forecaster choose and defend the **trajectory** of 
   - Page details and the demo script: `analog_finder/docs/components/app.md`. `python -m analog_finder.app.demo` rebuilds the demo's review queue (`app/demo_evidence.csv`).
 
 ## Status
-Steps 1–14 of the Analog Finder are merged, plus the app's backtest page, memo PDF and the model's second opinion (#24, #26), and step 15's comparison of label reads on vs off (#41); the final deliverables are the README, `notebooks/reproduce_results.ipynb` and `docs/executive_memo/`. What exists, known issues and open items are in [docs/status.md](docs/status.md). Handoff notes, newest last, are in [docs/log/](docs/log/) (`ls docs/log`).
+Steps 1–14 of the Analog Explorer are merged, plus the app's backtest page, memo PDF and the model's second opinion (#24, #26), and step 15's comparison of label reads on vs off (#41); the final deliverables are the README, `notebooks/reproduce_results.ipynb` and `docs/executive_memo/`. What exists, known issues and open items are in [docs/status.md](docs/status.md). Handoff notes, newest last, are in [docs/log/](docs/log/) (`ls docs/log`).
 
 ## Workflow
 - **Small tasks go straight to `main`:** doc edits, open questions, approving or fixing a few `analog_evidence` rows, a small bug fix in one module. `git pull` first, keep the commit small, push right away.
 - **Use a branch + PR** (`<workstream>/<topic>`, e.g. `b/sdud-ndc-map`) for work that takes more than a day, adds or reworks a `pipeline/` module, changes a rule in the docs, or rebuilds `data/processed/` (big diffs that collide easily).
-- **Analog Finder steps:** one step = one branch = one PR, merged in plan order, branch `<initials>/step-<NN>-<name>` (e.g. `ab/step-05-scoring`). Each PR has code, tests, its component spec (`analog_finder/docs/components/<name>.md`) and every doc it changes; another team member reviews and runs the step's "Done when" check. `pytest analog_finder/tests` stays green offline on `main`: GitHub Actions runs it on every PR and push to `main` (`.github/workflows/tests.yml`); don't merge a PR whose check is red. Full rules: [implementation_plan.md](docs/implementation_plan.md#working-agreements).
+- **Analog Explorer steps:** one step = one branch = one PR, merged in plan order, branch `<initials>/step-<NN>-<name>` (e.g. `ab/step-05-scoring`). Each PR has code, tests, its component spec (`analog_finder/docs/components/<name>.md`) and every doc it changes; another team member reviews and runs the step's "Done when" check. `pytest analog_finder/tests` stays green offline on `main`: GitHub Actions runs it on every PR and push to `main` (`.github/workflows/tests.yml`); don't merge a PR whose check is red. Full rules: [implementation_plan.md](docs/implementation_plan.md#working-agreements).
 - Either way, add a handoff note for anything a teammate should know about: a new file `docs/log/<YYYY-MM-DD>-<n>-<topic>.md` (`<n>` = next number for that day; see [docs/log/README.md](docs/log/README.md)). One file per note, so PRs never conflict on the log. Update [docs/status.md](docs/status.md) when what exists, a known issue or an open item changes.
 - When you add or change a table, update its data_model.md build status; when you settle an open question, log it in decisions.md and remove the question. Same commit or PR.

@@ -31,7 +31,7 @@ WHOLE = ("days_supply", "n_competitors_at_launch")
 # old drug's analogs, so they stay with it.
 KEEP = ("preferences", "config")
 LAUNCH = re.compile(r"^\d{4}-\d{2}(-\d{2})?$")
-HEADER = ("# Saved from the Analog Finder app (Drug profile page). Keys follow the target_drug table in "
+HEADER = ("# Saved from the Analog Explorer app (Drug profile page). Keys follow the target_drug table in "
           "docs/data_model.md;\n# spec: analog_finder/docs/components/target.md\n")
 
 

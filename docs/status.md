@@ -8,7 +8,7 @@ What exists, known issues and open items. Keep it current in the PR that changes
 - `checks.md`: the validation report. **261 analogs are usable** (213 oral, 48 sc); every left-out brand is listed with the reason.
 - `data/reference/analog_evidence.csv`: label reads (line of therapy, dosing, launch date, # competitors) with quote and link: the seed 8 and Torevia's 37 tier 1–2 analogs. Nothing is waiting (128 approved, 4 rejected).
 
-**Analog Finder** (`analog_finder/`; one spec per module in [components/](../analog_finder/docs/components/))
+**Analog Explorer** (`analog_finder/`; one spec per module in [components/](../analog_finder/docs/components/))
 - **Finder** (`finder/`): filters, TF-IDF profile text (RxBERT optional), hybrid score, confirm loop, similarity-weighted curve with its range, template summary cards; CLI `python -m analog_finder.finder`.
 - **AI second opinion** (`finder/llm_rank.py`, needs a key): the model ranks the candidates blind; shown beside the score's ranking, never changes it.
 - **Evaluation** (`evaluate.py`, `backtest.py`): leave-one-out over 258 launches; `--evidence` compares label reads on vs off.

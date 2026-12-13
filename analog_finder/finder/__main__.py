@@ -1,4 +1,4 @@
-"""Analog Finder command line: python -m analog_finder.finder --scenario torevia
+"""Analog Explorer command line: python -m analog_finder.finder --scenario torevia
 
 Runs the finder stage by stage (docs/implementation_plan.md, steps 2-7):
 target drug -> hard filters -> embeddings -> scores -> confirm loop -> weights + uptake curve.
