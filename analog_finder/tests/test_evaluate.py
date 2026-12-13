@@ -108,9 +108,9 @@ def test_run_checks_its_inputs(finder_tables, cfg):
         ev.run(finder_tables, cfg, analogs=["late_oral"])
 
 
-def test_run_ignores_use_evidence_until_step_15(finder_tables, cfg):
-    """Evidence on in the finder (decisions.md 2026-12-11): the evaluation still runs, on text and ATC class only,
-    so its numbers are the same either way."""
+def test_run_without_evidence_ignores_config_use_evidence(finder_tables, cfg):
+    """Without evidence passed in (no --evidence) the evaluation matches on text and ATC class only, whatever config
+    `use_evidence` says: the label-reads comparison is asked for explicitly (step 15, decisions.md 2026-12-13)."""
     ids = ["o01_oral", "o02_oral"]
     off = ev.run(finder_tables, {**cfg, "use_evidence": False}, analogs=ids)
     on = ev.run(finder_tables, {**cfg, "use_evidence": True}, analogs=ids)
@@ -147,3 +147,65 @@ def test_cli_prints_the_table_and_writes_errors(finder_tables, tmp_path):
     assert "RxBERT" not in text
     assert "Measuring-tool check" in text
     assert pd.read_csv(path).analog_id.tolist() == ["o01_oral", "o02_oral", "o05_oral"]
+
+
+# --- step 15: label reads on vs off (decisions.md 2026-12-13) -----------------------------------------------------
+
+def reads(rows):
+    """io.load_approved_evidence-shaped: one row per analog, the scored fields (others NaN)."""
+    cols = ["line_of_therapy", "dosing_frequency", "n_competitors_at_launch", "launch_date"]
+    return pd.DataFrame(rows, columns=["analog_id"] + cols).set_index("analog_id")
+
+
+def test_held_out_target_takes_its_own_approved_reads(finder_tables):
+    evidence = reads([("o01_oral", "later", "twice daily", "4", "2015-01"), ("o02_oral", None, "once daily", "x", None)])
+    t = ev.target_for("o01_oral", finder_tables, evidence)
+    assert (t.line_of_therapy, t.dosing_frequency, t.n_competitors) == ("later", "twice daily", 4.0)
+    assert ev.own_reads("o02_oral", evidence) == {"dosing_frequency": "once daily"}   # a count that isn't a number
+    assert ev.own_reads("o03_oral", evidence) == {} and ev.own_reads("o01_oral", None) == {}
+    assert ev.target_for("o01_oral", finder_tables).line_of_therapy == ""            # without evidence, as before
+
+
+def test_run_with_evidence_adds_the_label_read_method(finder_tables, cfg):
+    ids = ["o01_oral", "o02_oral", "o05_oral"]
+    off = ev.run(finder_tables, cfg, analogs=ids)
+    none = ev.run(finder_tables, cfg, analogs=ids, evidence=reads([]))
+    assert "error_tfidf_hybrid_evidence" not in off and "n_own_reads" not in off
+    assert none.n_own_reads.tolist() == [0, 0, 0]
+    # no reads anywhere: matching on label reads changes nothing
+    assert none.error_tfidf_hybrid_evidence.tolist() == pytest.approx(none.error_tfidf_hybrid.tolist())
+    pd.testing.assert_series_equal(off.error_tfidf_hybrid, none.error_tfidf_hybrid)
+    some = ev.run(finder_tables, cfg, analogs=ids, evidence=reads([
+        ("o01_oral", "later", "twice daily", "4", None), ("o03_oral", "later", "twice daily", "4", None),
+        ("o04_oral", "first", "once daily", "1", None)]))
+    assert some.n_own_reads.tolist() == [3, 0, 0]
+    assert some.error_tfidf_hybrid_evidence.notna().all()
+    pd.testing.assert_series_equal(off.error_tfidf_hybrid, some.error_tfidf_hybrid)   # the off method is untouched
+
+
+def test_evidence_bar_is_paired_on_analogs_with_their_own_reads():
+    errors = pd.DataFrame({
+        "analog_id": list("abcde"), "skipped": ["", "", "", "", "no candidates"], "n_own_reads": [2, 3, 2, 0, 2],
+        "error_tfidf_hybrid": [0.10, 0.20, 0.30, 0.10, 0.10],
+        "error_tfidf_hybrid_evidence": [0.12, 0.10, 0.31, 0.90, 0.90]})
+    bar = ev.evidence_bar(errors, "tfidf_hybrid", n_boot=200, seed=1)
+    assert bar["analogs"] == 3                                    # d: no reads of its own; e: skipped
+    assert bar["mean_diff"] == pytest.approx((0.02 - 0.10 + 0.01) / 3)
+    assert bar["median_diff"] == pytest.approx(0.01)
+    assert (bar["share_better"], bar["share_worse"]) == (pytest.approx(1 / 3), pytest.approx(2 / 3))
+    assert bar["worse"] is False and bar["clear"] is False
+    out = stdio.StringIO()
+    ev.print_evidence_bar(bar, out)
+    assert "the 3 held-out analogs" in out.getvalue() and "within noise" in out.getvalue()
+
+
+def test_cli_evidence_prints_the_bar(finder_tables, tmp_path, monkeypatch):
+    evidence = reads([("o01_oral", "later", "twice daily", "4", None), ("o02_oral", "any", "once daily", "2", None)])
+    monkeypatch.setattr(io, "load_approved_evidence", lambda *a, **k: evidence)
+    out = stdio.StringIO()
+    errors, _ = ev.main(["--analogs", "o01_oral", "o02_oral", "o05_oral", "--evidence", "--boot", "50", "--out",
+                         str(tmp_path / "e.csv")], tables=finder_tables, out=out)
+    text = out.getvalue()
+    assert ev.LABELS["tfidf_hybrid_evidence"] in text and "Label reads on vs off" in text
+    assert "the 2 held-out analogs with an approved read" in text and "--evidence adds" not in text
+    assert errors.n_own_reads.tolist() == [3, 3, 0]

@@ -26,13 +26,14 @@ YEARS = {4: "Year 1", 8: "Year 2", 12: "Year 3", 20: "Year 5"}
 EVALUATION_NOTE = ("Accuracy: in the team's leave-one-out evaluation (decisions.md 2026-11-18), curves from matched "
                    "analogs were not yet closer to actual launches than the typical-drug curve, on average. Label "
                    "reads (line of therapy, competition, dosing) are the next test (plan step 15).")
-# With use_evidence on (decisions.md 2026-12-11) the analogs were matched on label reads too, which the evaluation
-# (text and class only) hasn't measured: the memo says so rather than lend this curve the evaluation's numbers.
+# With use_evidence on (decisions.md 2026-11-18, 2026-12-11) the analogs were matched on label reads too; the step 15
+# comparison (2026-12-13) found no measurable change from them, and the memo says so.
 EVALUATION_NOTE_EVIDENCE = ("Accuracy: in the team's leave-one-out evaluation (decisions.md 2026-11-18), curves from "
                             "analogs matched on indication text and class were not yet closer to actual launches "
                             "than the typical-drug curve, on average. These analogs were also matched on approved "
-                            "label reads (line of therapy, competition, dosing), which the evaluation hasn't "
-                            "measured yet (plan step 15).")
+                            "label reads (line of therapy, competition, dosing); on the 44 past launches with reads, "
+                            "that didn't measurably change accuracy (mean error +0.004, within noise; decisions.md "
+                            "2026-12-13).")
 
 
 def evaluation_note(use_evidence):

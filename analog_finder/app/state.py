@@ -1,14 +1,16 @@
 """What the app reads and writes, and the finder session it keeps between reruns.
 
-Data mode (sidebar): "demo" works on a sandbox (the real evidence plus sample agent reads, and the finder's
-decisions, under data/cache/app_demo/) and never writes the team's files; "live" reads and writes them as the CLI
-does. Default: demo while there's no GEMINI_API_KEY, live once there is (demo.py).
+Data mode (sidebar): "demo" works on a sandbox (demo_evidence.csv, real reads with 5 left waiting, and the
+finder's decisions, under data/cache/app_demo/) and never writes the team's files; "live" reads and writes them as
+the CLI does. Default: demo while there's no GEMINI_API_KEY, live once there is (demo.py).
 
 Tests point a page at temp files by setting `evidence_path` and `scenario_out` in session state.
 
 Spec: analog_finder/docs/components/app.md
 """
+import threading
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
 import pandas as pd
@@ -143,7 +145,7 @@ def evidence_path():
     if st.session_state.get("evidence_path"):
         return Path(st.session_state["evidence_path"])
     real = review.evidence_path()
-    return demo.evidence_copy(real) if mode() == "demo" else real
+    return demo.evidence_copy() if mode() == "demo" else real
 
 
 def scenarios_out(name):
@@ -321,6 +323,29 @@ def characteristics(fd, analog_id, card):
     return out
 
 
+def read_counts(analog_ids):
+    """How the label reads behind the scored characteristics (line of therapy, dosing, # competitors) stand for
+    these analogs: {approved, waiting, rejected, none}, one per analog and field, as the cards show them (`_read`)."""
+    rows, out = evidence_rows(), {"approved": 0, "waiting": 0, "rejected": 0, "none": 0}
+    for analog_id in analog_ids:
+        for field, _ in READ_FIELDS.values():
+            out[_read(rows, analog_id, field)[1]] += 1
+    return out
+
+
+def read_counts_line(fd, analog_ids):
+    """The sentence above the cards: only approved reads are scored (decisions.md 2026-12-11)."""
+    c, n = read_counts(analog_ids), len(analog_ids)
+    total = 3 * n
+    parts = [f"{c['approved']} of {total} approved"]
+    parts += [f"{c[k]} {label}" for k, label in (("waiting", "waiting"), ("rejected", "rejected"), ("none", "not read"))
+              if c[k]]
+    tail = ("Only approved reads are scored." if fd.config["use_evidence"]
+            else "None are scored yet (use_evidence off).")
+    return (f"Label reads behind these {n} analog{'s' if n != 1 else ''} (line of therapy, dosing, # competitors): "
+            + ", ".join(parts) + f". {tail}")
+
+
 def card_source(fd):
     """(badge label, help) saying who writes the cards."""
     maker, problem = summarizer(fd)
@@ -345,6 +370,82 @@ def rank_available():
     if st.session_state.get("rank_llm_fixtures") or env("GEMINI_API_KEY"):
         return True, ""
     return False, "Needs GEMINI_API_KEY and GEMINI_MODEL in .env."
+
+
+# --- the Label Research Agent, run from the review page ------------------------------------------------------------
+
+AGENT_LOCK = threading.Lock()  # one run at a time in this app process: two would read (and pay for) the same items
+AGENT_LIMITS = {"analogs": (1, 20, 3), "max_cost": (0.10, 20.0, 1.00)}  # (min, max, default) for the page's inputs
+
+
+class AgentBusy(RuntimeError):
+    """Another session of this app is running the agent."""
+
+
+def agent_available():
+    """(can run, why not). The agent appends to the team's evidence file, so Team files only; it needs a real model
+    (never FakeLLM, whose run writes nothing) and the user's name, as a decision does (the log names who started it)."""
+    if mode() != "live":
+        return False, ("Team files only: the agent adds its reads to the team's evidence file. Demo data shows a "
+                       "fixed queue.")
+    if not (st.session_state.get("agent_llm") or env("GEMINI_API_KEY")):
+        return False, "Needs GEMINI_API_KEY and GEMINI_MODEL in .env."
+    if not reviewer():
+        return False, "Enter your name in the sidebar first."
+    return True, ""
+
+
+class LiveLog:
+    """A file-like `out` for run_agent: each line printed is shown at once through `show(text so far)`."""
+
+    def __init__(self, show):
+        self.text, self.show = "", show
+
+    def write(self, s):
+        self.text += s
+        if s.strip():
+            self.show(self.text)
+        return len(s)
+
+    def flush(self):
+        pass
+
+
+def agent_fields():
+    """The fields the agent can read here: launch dates search SEC filings, which need SEC_USER_AGENT."""
+    from analog_finder.research import queue
+    return [f for f in queue.FIELDS if f != "launch_date" or env("SEC_USER_AGENT")]
+
+
+def agent_argv(scenario, analogs, fields, max_cost):
+    """The command line the run is: the same as `python -m analog_finder.research` with these options."""
+    return (["--scenario", scenario, "--limit", str(int(analogs)), "--max-cost", f"{float(max_cost):.2f}"]
+            + (["--fields", *fields] if fields else []))
+
+
+def run_agent(scenario, analogs, fields, max_cost, out):
+    """Run the Label Research Agent as the CLI does (research.__main__.main), on the next `analogs` analogs of the
+    scenario's work queue, printing its progress to `out` and appending its reads (waiting) to this mode's evidence
+    file. Returns (rows, report). Raises AgentBusy if a run is going; a problem the CLI reports with SystemExit
+    (an option it refuses, a model with no price for the cap) comes back as ValueError."""
+    from analog_finder import llm as llm_module
+    from analog_finder.research import __main__ as cli
+    if not AGENT_LOCK.acquire(blocking=False):
+        raise AgentBusy("The agent is already running in another window. Try again when it's done.")
+    try:
+        llm = st.session_state.get("agent_llm") or llm_module.get_llm()
+        if getattr(llm, "name", "") != "fake" and not getattr(llm, "priced", True):
+            raise ValueError(f"No price for {llm.name} in analog_finder/config/llm_prices.yaml, so the cost cap "
+                             "can't be kept. Add it there first.")
+        print(f"Started by {reviewer()} at {datetime.now():%Y-%m-%d %H:%M}: python -m analog_finder.research "
+              + " ".join(agent_argv(scenario, analogs, fields, max_cost)), file=out)
+        try:
+            return cli.main(agent_argv(scenario, analogs, fields, max_cost), out=out, llm=llm,
+                            evidence_path=evidence_path())
+        except SystemExit as e:
+            raise ValueError(f"The agent refused these options (exit {e.code}).") from e
+    finally:
+        AGENT_LOCK.release()
 
 
 def rank_on(fd):
@@ -526,7 +627,7 @@ def memo_inputs(fd, q, w, u, upper):
     return memo.MemoInputs(
         drug=t.name, scenario=scenario(), profile=[(k, str(v)) for k, v in profile], confirmed=conf,
         rejected=pd.DataFrame(rej, columns=["drug_name", "rank", "reason"]), curve=u, typical=typical(fd),
-        lines=lines[["drug_name", "q_since_launch", "share_of_peak"]], evidence=ev, caveats=list(curve.CAVEATS),
+        lines=lines[["drug_name", "q_since_launch", "share_of_peak"]], evidence=ev, caveats=curve.caveats(bool(fd.config["use_evidence"])),
         prepared_by=reviewer(), prepared_on=date.today().isoformat(), data_label=MODES[mode()],
         use_evidence=bool(fd.config["use_evidence"]),
         upper_bound=[c.drug_name[a] for a in q.confirmed if a in upper])

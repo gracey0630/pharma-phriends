@@ -7,7 +7,7 @@ Output ([Shared contracts](../../../docs/implementation_plan.md#shared-contracts
 - `curve.weights(...)` → `analog_weights.csv`: `analog_id`, `similarity`, `weight` (sums to 1), `override_weight`, `override_reason`
 - `curve.uptake_curve(...)` → `uptake_curve.csv`: `quarter` (0–20), `weighted_share_of_peak`, `band_min`, `band_max`, `n_analogs`, `n_upper_bound` (added: analogs that quarter whose peak isn't confirmed)
 - `curve.bass_table(...)` → printed next to the curve: weight, p, q, m, R², weak-fit and low-volume flags
-- CLI: the full run (`python -m analog_finder.finder --scenario torevia`) writes all three outputs and prints weights, the curve at Q0/2/4/8/12/16/20, the Bass table and `curve.CAVEATS`.
+- CLI: the full run (`python -m analog_finder.finder --scenario torevia`) writes all three outputs and prints weights, the curve at Q0/2/4/8/12/16/20, the Bass table and the caveats (`curve.caveats(use_evidence)`: `CAVEATS`, plus `EVIDENCE_CAVEAT` with label reads on, decisions.md 2026-12-13: reads count in matching but didn't measurably change accuracy on 44 past launches).
 
 Depends on: steps 1–6.
 

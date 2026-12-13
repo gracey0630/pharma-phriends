@@ -87,7 +87,7 @@ def _memo_inputs(finder_tables, **over):
               curve=b.predicted, typical=b.typical, lines=lines[["drug_name", "q_since_launch", "share_of_peak"]],
               evidence=[("Oone", "Line of therapy", "any", "OONE is indicated for schizophrenia.",
                          "https://www.accessdata.fda.gov/x.pdf")],
-              caveats=list(curve.CAVEATS), prepared_by="Grace", prepared_on="2026-12-02", data_label="Demo data")
+              caveats=curve.caveats(True), prepared_by="Grace", prepared_on="2026-12-02", data_label="Demo data")
     kw.update(over)
     return memo.MemoInputs(**kw)
 
@@ -115,12 +115,13 @@ def test_memo_without_evidence_or_rejections_says_so(finder_tables):
 
 
 def test_memo_accuracy_note_follows_use_evidence(finder_tables):
-    """decisions.md 2026-12-11: with evidence on, the memo says the evaluation didn't measure label-read matching."""
+    """decisions.md 2026-12-13: with evidence on, the memo gives the step 15 result for label-read matching."""
     def text(on):
         pdf = memo.build_pdf(_memo_inputs(finder_tables, use_evidence=on))
         return " ".join(p.extract_text() for p in PdfReader(stdio.BytesIO(pdf)).pages).replace("\n", " ")
-    assert "hasn't measured yet" in text(True)
-    assert "hasn't measured yet" not in text(False) and "are the next test" in text(False)
+    note = "that didn't measurably change accuracy"                                  # the note, not the caveat
+    assert note in text(True)
+    assert note not in text(False) and "are the next test" in text(False)
 
 
 def test_memo_flows_onto_more_pages_when_long(finder_tables):
