@@ -13,7 +13,7 @@ Layout:
 Decisions made:
 - **matplotlib only** (`PdfPages`), already pinned: no new dependency. DejaVu Sans, TrueType embedded (`pdf.fonttype` 42); the app's palette.
 - **Same numbers as the page:** built from the same objects, so the memo can't disagree with the screen. "≤" marks upper bounds as on the page.
-- **The evaluation result is always stated** (decisions.md 2026-11-18): matched analogs weren't yet more accurate than the typical drug on average. With `use_evidence` on (`MemoInputs.use_evidence`, from the config the analogs were matched with; decisions.md 2026-12-11) it adds that these analogs were also matched on approved label reads, which the evaluation hasn't measured yet, so the curve isn't lent the evaluation's numbers.
+- **The evaluation result is always stated** (decisions.md 2026-11-18): matched analogs weren't yet more accurate than the typical drug on average. With `use_evidence` on (`MemoInputs.use_evidence`, from the config the analogs were matched with; decisions.md 2026-12-11) it adds that these analogs were also matched on approved label reads, and that on the 44 past launches with reads that didn't measurably change accuracy (step 15, decisions.md 2026-12-13). The caveats are `curve.caveats(use_evidence)`, so the label-reads caveat prints too.
 - **Caveats first** (2026-12-10, team feedback): "Read before using" opens page 1, so it's read before any number. To keep page 1 whole with a long drug profile, the curve shrinks from 3.3 in to as little as 2.4 in rather than leave the year table alone on page 2.
 - **Footer on every page:** drug, data mode ("Demo data" makes a demo memo recognizable), "Illustrative, not a forecast", date.
 

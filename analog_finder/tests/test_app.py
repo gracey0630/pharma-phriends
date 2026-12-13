@@ -137,9 +137,10 @@ def test_curve_caveats_stay_one_click_away(run_app, team_evidence, tmp_path):
     at = run_app("views/curve.py", team_evidence)
     assert not at.exception and not [b for b in at.button if b.key == "caveats-ok"]    # no dialog: already seen
     [pop] = at.get("popover")
-    assert pop.proto.popover.label == f"Caveats · {len(curve.CAVEATS)}" and not pop.proto.popover.open
+    shown = curve.caveats(True)                                                         # scoring.yaml: use_evidence on
+    assert pop.proto.popover.label == f"Caveats · {len(shown)}" and not pop.proto.popover.open
     inside = " ".join(h.proto.body for h in pop.get("html"))
-    assert all(ui_text in inside for ui_text in [c[:30] for c in curve.CAVEATS])
+    assert all(ui_text in inside for ui_text in [c[:30] for c in shown])
     assert "Acknowledged by test at 09:00" in " ".join(c.value for c in pop.get("caption"))
 
 
@@ -151,7 +152,7 @@ def test_curve_asks_to_acknowledge_the_caveats_once(run_app, team_evidence, tmp_
     at = run_app("views/curve.py", team_evidence, caveats_ack=None, reviewer="Grace")
     assert not at.exception
     html = " ".join(h.proto.body for h in at.get("html"))
-    assert all(c[:30] in html for c in curve.CAVEATS)
+    assert all(c[:30] in html for c in curve.caveats(True))
     at.button(key="caveats-ok").click().run()
     assert not at.exception and at.session_state["caveats_ack"]["by"] == "Grace"
     assert not [b for b in at.button if b.key == "caveats-ok"]

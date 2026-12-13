@@ -58,7 +58,7 @@ def acknowledge():
     """The caveats, once per session, before the curve is read (decisions.md 2026-12-09)."""
     st.html('<p class="af-step-body" style="margin-bottom:.4rem">The curve shows how the analog work feeds a '
             "forecast; it isn't a forecast. Read these before you use it or pass it on:</p>")
-    ui.points(None, curve.CAVEATS)
+    ui.points(None, curve.caveats(fd.config["use_evidence"]))
     st.caption("They stay under Caveats beside the chart, and the memo PDF prints them in full.")
     if st.button("I understand", type="primary", icon=":material/check:", key="caveats-ok"):
         st.session_state["caveats_ack"] = {"by": state.reviewer() or "unknown",
@@ -214,8 +214,9 @@ with right:
             f"<th class='af-num'>Analogs</th></tr></thead><tbody>{rows}</tbody></table>")
     st.space("small")
     # Acknowledged in the dialog on the first view; here to read again. The memo PDF prints them in full
-    with st.popover(f"Caveats · {len(curve.CAVEATS)}", icon=":material/warning:", width="stretch", key="caveats"):
-        ui.points(None, curve.CAVEATS, small=True)
+    shown_caveats = curve.caveats(fd.config["use_evidence"])
+    with st.popover(f"Caveats · {len(shown_caveats)}", icon=":material/warning:", width="stretch", key="caveats"):
+        ui.points(None, shown_caveats, small=True)
         ack = st.session_state.get("caveats_ack")
         if isinstance(ack, dict):
             st.caption(f"Acknowledged by {ack.get('by', 'unknown')} at {ack.get('at', '')} this session.")

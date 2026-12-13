@@ -29,10 +29,12 @@ from pipeline.checks import usable
 QUARTERS = list(range(0, 13))  # Q0-Q12, the first 3 years
 MIN_CLASS = 3  # others in the ATC 4 class needed for a class median (as in the EDA)
 EMBEDDER_NAMES = {"tfidf": "TF-IDF", "rxbert": "RxBERT"}
+EVIDENCE_SUFFIX = "_evidence"  # a method that also matches on approved label reads (step 15)
 BASELINES = ["atc4_median", "all_analog_median"]
 LABELS = {"structured_only": "Structured only (ATC class)", "atc4_median": "ATC 4 median (baseline)",
           "all_analog_median": "All-analog median (baseline)",
-          **{f"{e}_hybrid": f"{n} hybrid" for e, n in EMBEDDER_NAMES.items()}}
+          **{f"{e}_hybrid": f"{n} hybrid" for e, n in EMBEDDER_NAMES.items()},
+          **{f"{e}_hybrid{EVIDENCE_SUFFIX}": f"{n} hybrid + label reads" for e, n in EMBEDDER_NAMES.items()}}
 REFERENCE = "all_analog_median"
 EDA_BASELINE = 0.18
 ADOPT_MARGIN = 0.01  # a new default must improve the median error by at least this, interval excluding 0 (spec)
@@ -59,9 +61,33 @@ def _first(label):
     return filters.codes(label).split("; ")[0] if isinstance(label, str) else ""
 
 
-def target_for(analog_id, tables):
+READ_FIELDS = {"line_of_therapy": "line_of_therapy", "dosing_frequency": "dosing_frequency",
+               "n_competitors": "n_competitors_at_launch"}  # Target attribute -> evidence field (the scored reads)
+
+
+def own_reads(analog_id, evidence):
+    """{Target attribute: value} from the analog's own approved reads (line of therapy, dosing, # competitors at
+    launch): what a forecaster knows at launch from the label and the market. Empty without evidence."""
+    if evidence is None or analog_id not in evidence.index:
+        return {}
+    row, out = evidence.loc[analog_id], {}
+    for attr, field in READ_FIELDS.items():
+        v = row.get(field)
+        if isinstance(v, str) and v.strip():
+            if attr == "n_competitors":
+                try:
+                    out[attr] = float(v)
+                except ValueError:
+                    continue
+            else:
+                out[attr] = v.strip()
+    return out
+
+
+def target_for(analog_id, tables, evidence=None):
     """A Target built from an analog's own data: indication text, first ATC 4 code (ATC 3 and area derived from it),
-    route group, dosage form. No evidence. Built directly: the scenario check would reject an analog with no ATC."""
+    route group, dosage form, and with `evidence` its own approved reads (own_reads). Built directly: the scenario
+    check would reject an analog with no ATC."""
     f = tables["analog_features"].set_index("analog_id").loc[analog_id]
     a = tables["analogs"].set_index("analog_id").loc[analog_id]
     name = tables["candidate_pool"].set_index("analog_id").brand_name.get(analog_id, analog_id)
@@ -70,7 +96,7 @@ def target_for(analog_id, tables):
     area = atc4[:1] if atc4 else _first(f.therapeutic_area)[:1]
     text = lambda v: "" if pd.isna(v) else str(v).strip()  # noqa: E731
     return Target(name=text(name), indication_text=text(a["indication"]), atc4=atc4, atc3=atc3, area=area,
-                  route_group=f.route_group, dosage_form=text(a["dosage form"]))
+                  route_group=f.route_group, dosage_form=text(a["dosage form"]), **own_reads(analog_id, evidence))
 
 
 # --- predictions ------------------------------------------------------------------------------------------
@@ -95,8 +121,10 @@ def baselines(analog_id, actual, features):
             "atc4_median": overall if fallback else actual.loc[same].median()}, fallback
 
 
-def methods(embedders):
-    return [f"{e}_hybrid" for e in embedders] + ["structured_only"]
+def methods(embedders, evidence=False):
+    """The finder's methods; with evidence, each hybrid again with label reads (`<e>_hybrid_evidence`)."""
+    return ([f"{e}_hybrid" for e in embedders] + ["structured_only"]
+            + ([f"{e}_hybrid{EVIDENCE_SUFFIX}" for e in embedders] if evidence else []))
 
 
 def method_weights(weights, embedders=("tfidf",)):
@@ -106,21 +134,30 @@ def method_weights(weights, embedders=("tfidf",)):
     return out
 
 
-def finder_predictions(analog_id, tables, cfg, embedders=("tfidf",), cache=None, embedder_objects=None):
+def finder_predictions(analog_id, tables, cfg, embedders=("tfidf",), cache=None, embedder_objects=None,
+                       evidence=None):
     """{method: (prediction over Q0-Q12 or None, top 5 analog_ids)}. None when the method has nothing to rank on
     (structured only for a target with no ATC class). cache: an EmbeddingCache, so a fixed model (RxBERT) encodes
-    each text once across all holdouts. embedder_objects: {name: embedder}, reused across holdouts."""
+    each text once across all holdouts. embedder_objects: {name: embedder}, reused across holdouts.
+    evidence: approved reads (io.load_approved_evidence); given, each hybrid runs again with them on both sides, the
+    held-out target's own reads included (`<e>_hybrid_evidence`), as the finder does with use_evidence on."""
     target = target_for(analog_id, tables)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")  # "fewer than 2 x top_k candidates" is expected for small pools
         cands = filters.candidates(tables, target, cfg["filters"], holdout=analog_id, top_k=cfg["top_k"])
     objects = embedder_objects or {}
-    embs = {e: embed.embed(cands, None, target, tables["analog_features"],
-                           objects.get(e) or embed.get_embedder(e, cfg), cache, use_evidence=False)
-            for e in embedders}
-    out = {}
-    for method, (e, weights) in method_weights(cfg["weights"], embedders).items():
-        s = rerank.rerank(score.score(cands, embs[e], None, target, weights, use_evidence=False), target, cands)
+    runs = {method: (e, weights, target, None, False) for method, (e, weights) in
+            method_weights(cfg["weights"], embedders).items()}
+    if evidence is not None:
+        with_reads = target_for(analog_id, tables, evidence)
+        runs.update({f"{e}_hybrid{EVIDENCE_SUFFIX}": (e, dict(cfg["weights"]), with_reads, evidence, True)
+                     for e in embedders})
+    embs, out = {}, {}
+    for method, (e, weights, tgt, ev, use_ev) in runs.items():
+        if (e, use_ev) not in embs:
+            embs[e, use_ev] = embed.embed(cands, ev, tgt, tables["analog_features"],
+                                          objects.get(e) or embed.get_embedder(e, cfg), cache, use_evidence=use_ev)
+        s = rerank.rerank(score.score(cands, embs[e, use_ev], ev, tgt, weights, use_evidence=use_ev), tgt, cands)
         queue = loop.CandidateQueue(s, "evaluate", top_k=cfg["top_k"])
         queue.auto_confirm()
         top = queue.confirmed
@@ -134,12 +171,13 @@ def finder_predictions(analog_id, tables, cfg, embedders=("tfidf",), cache=None,
 
 # --- run ----------------------------------------------------------------------------------------------------
 
-def run(tables, cfg, analogs=None, embedders=None, progress=None, cache=None):
+def run(tables, cfg, analogs=None, embedders=None, progress=None, cache=None, evidence=None):
     """Per-analog errors: one row per held-out analog, an `error_<method>` column per method and baseline, plus
     `atc4_fallback`, `structured_fallback`, a top-5 list per method, `route_group` and `peak_confirmed`.
-    embedders: names (default: config["embedder"]); cache: EmbeddingCache for fixed models (default: none)."""
-    # Held-out targets are built without label reads (target_for), so every run matches on profile text and ATC
-    # class only, whatever config `use_evidence` says (decisions.md 2026-12-11); step 15 adds evidence.
+    embedders: names (default: config["embedder"]); cache: EmbeddingCache for fixed models (default: none).
+    evidence: approved reads; given, the `_evidence` methods run too and `n_own_reads` counts the held-out analog's
+    own scored reads (0-3). Without it every method matches on profile text and ATC class only, whatever config
+    `use_evidence` says (the comparison is explicit: `--evidence`)."""
     actual = actual_curves(tables)
     ids = held_out_ids(actual)
     if analogs:
@@ -155,11 +193,13 @@ def run(tables, cfg, analogs=None, embedders=None, progress=None, cache=None):
         base, atc4_fallback = baselines(a, actual, tables["analog_features"])
         row = {"analog_id": a, "route_group": features.route_group[a],
                "peak_confirmed": bool(features.peak_confirmed[a]), "atc4_fallback": atc4_fallback}
+        if evidence is not None:
+            row["n_own_reads"] = len(own_reads(a, evidence))
         try:
-            preds = finder_predictions(a, tables, cfg, embedders, cache, objects)
+            preds = finder_predictions(a, tables, cfg, embedders, cache, objects, evidence)
         except filters.FilterError as e:  # nothing else in its route group
             preds, row["skipped"] = {}, str(e)
-        for method in methods(embedders):
+        for method in methods(embedders, evidence is not None):
             pred, top = preds.get(method, (None, []))
             if method == "structured_only":
                 row["structured_fallback"] = pred is None and bool(preds)
@@ -226,13 +266,44 @@ def compare(errors, method, against, n_boot=2000, seed=0):
             "share_better": float((diff < 0).mean()), "meets_margin": bool(med <= -ADOPT_MARGIN and hi < 0)}
 
 
+def evidence_bar(errors, method, n_boot=2000, seed=0):
+    """The step 15 bar (decisions.md 2026-12-11): on the held-out analogs with at least one approved read of their
+    own, does matching on label reads make the average error worse? Paired `<method>_evidence - <method>` (> 0 =
+    worse with reads): mean and median difference with 95% bootstrap intervals, share better / worse, and
+    `worse` (the mean difference is above 0) and `clear` (its interval excludes 0)."""
+    d = errors[(errors.skipped == "") & (errors.n_own_reads > 0)]
+    on, off = d[f"error_{method}{EVIDENCE_SUFFIX}"].to_numpy(float), d[f"error_{method}"].to_numpy(float)
+    diff = on - off
+    rng = np.random.default_rng(seed)
+    idx = rng.integers(0, len(diff), size=(n_boot, len(diff)))
+    mlo, mhi = np.percentile(diff[idx].mean(axis=1), [2.5, 97.5])
+    dlo, dhi = np.percentile(np.median(diff[idx], axis=1), [2.5, 97.5])
+    return {"method": method, "analogs": len(diff), "mean_off": float(off.mean()), "mean_on": float(on.mean()),
+            "mean_diff": float(diff.mean()), "mean_ci_low": mlo, "mean_ci_high": mhi,
+            "median_diff": float(np.median(diff)), "median_ci_low": dlo, "median_ci_high": dhi,
+            "share_better": float((diff < 0).mean()), "share_worse": float((diff > 0).mean()),
+            "worse": bool(diff.mean() > 0), "clear": bool(mlo > 0 or mhi < 0)}
+
+
+def print_evidence_bar(bar, out=sys.stdout):
+    print(f"\nLabel reads on vs off ({LABELS[bar['method']]}; paired, the {bar['analogs']} held-out analogs with an "
+          f"approved read of their own): mean error {bar['mean_off']:.3f} off, {bar['mean_on']:.3f} on; difference "
+          f"{bar['mean_diff']:+.3f} (95% interval {bar['mean_ci_low']:+.3f} to {bar['mean_ci_high']:+.3f}), median "
+          f"{bar['median_diff']:+.3f} ({bar['median_ci_low']:+.3f} to {bar['median_ci_high']:+.3f}); better on "
+          f"{bar['share_better']:.0%}, worse on {bar['share_worse']:.0%}.", file=out)
+    direction = "worse" if bar["worse"] else "not worse"
+    clear = "the interval excludes 0" if bar["clear"] else "within noise: the interval includes 0"
+    print(f"Bar (decisions.md 2026-12-11, read 2026-12-13): the average error is {direction} with label reads "
+          f"({clear}).", file=out)
+
+
 # --- CLI ----------------------------------------------------------------------------------------------------
 
 def _fmt(x, nd=3):
     return "" if x != x else f"{x:.{nd}f}"
 
 
-def print_summary(summary, errors, out=sys.stdout, comparisons=()):
+def print_summary(summary, errors, out=sys.stdout, comparisons=(), bar=None):
     skipped = errors[errors.skipped != ""]
     print(f"\nLeave-one-out over {len(errors) - len(skipped)} analogs, Q0-Q12 (error = mean gap in share of peak; "
           "lower is better)", file=out)
@@ -258,8 +329,13 @@ def print_summary(summary, errors, out=sys.stdout, comparisons=()):
     if len(skipped):
         print(f"Skipped {len(skipped)}: " + "; ".join(f"{r.analog_id} ({r.skipped})" for r in skipped.itertuples()),
               file=out)
-    print("Matching on profile text and ATC class only: label reads aren't in backtests yet (step 15), even with "
-          "use_evidence on in the finder. Medicaid (SDUD) only.", file=out)
+    if bar is not None:
+        print_evidence_bar(bar, out)
+        print("Hybrid methods without \"+ label reads\" match on profile text and ATC class only. Medicaid (SDUD) "
+              "only.", file=out)
+    else:
+        print("Matching on profile text and ATC class only (--evidence adds the label-reads comparison, step 15). "
+              "Medicaid (SDUD) only.", file=out)
 
 
 def parse_args(argv=None):
@@ -269,6 +345,9 @@ def parse_args(argv=None):
                     help="text embedders to compare (default: config/scoring.yaml embedder)")
     ap.add_argument("--out", type=Path, default=None,
                     help="per-analog errors CSV (default: data/cache/evaluation/errors.csv)")
+    ap.add_argument("--evidence", action="store_true",
+                    help="also match on approved label reads (each hybrid again, the held-out analog's own reads "
+                         "included) and test the step 15 bar")
     ap.add_argument("--boot", type=int, default=2000, help="bootstrap resamples")
     ap.add_argument("--seed", type=int, default=0)
     return ap.parse_args(argv)
@@ -285,12 +364,16 @@ def main(argv=None, tables=None, out=sys.stdout):
 
     embedders = args.embedders or [cfg["embedder"]]
     cache = embed.EmbeddingCache(cfg["paths"]["cache"])
-    errors = run(tables, cfg, args.analogs, embedders, progress, cache)
+    evidence = io.load_approved_evidence(cfg["paths"]["reference"]) if args.evidence else None
+    errors = run(tables, cfg, args.analogs, embedders, progress, cache, evidence)
     summary = summarize(errors, args.boot, args.seed)
     default = f"{cfg['embedder']}_hybrid"
     comparisons = [compare(errors, f"{e}_hybrid", default, args.boot, args.seed)
                    for e in embedders if f"{e}_hybrid" != default and default in _methods_in(errors)]
-    print_summary(summary, errors, out, comparisons)
+    bar = None
+    if evidence is not None and default in _methods_in(errors) and (errors.n_own_reads > 0).any():
+        bar = evidence_bar(errors, default, args.boot, args.seed)
+    print_summary(summary, errors, out, comparisons, bar)
     path = args.out or cfg["paths"]["cache"] / "evaluation" / "errors.csv"
     path.parent.mkdir(parents=True, exist_ok=True)
     errors.to_csv(path, index=False)

@@ -32,6 +32,14 @@ CAVEATS = [
     "Bass p and q are fitted to TRx share of peak (everyone on therapy), not new adopters.",
     "Suppressed SDUD rows are imputed at 5 Rx and quarters with no row count as 0 (not confirmed with CMS).",
 ]
+# With use_evidence on: the step 15 result (decisions.md 2026-12-13), kept on with this caveat.
+EVIDENCE_CAVEAT = ("Label reads (line of therapy, dosing, # competitors) count in matching, but on 44 past launches "
+                   "with reads they didn't measurably change accuracy (mean error +0.004, within noise).")
+
+
+def caveats(use_evidence):
+    """The caveats for a curve matched with or without label reads (config `use_evidence`)."""
+    return CAVEATS + ([EVIDENCE_CAVEAT] if use_evidence else [])
 
 
 class CurveError(ValueError):
