@@ -76,6 +76,10 @@ The memo's limitations and [status.md](docs/status.md#known-issues) have the ful
 - **Label reads exist only for the seed 8 and Torevia's 37 nervous-system analogs** (40 of Torevia's 213 candidates have one). Below the top six the ranking favors drugs that have reads.
 - **Not a forecast.** There's no ceiling (epi funnel), access, persistence or Monte Carlo yet; the curve is share of peak, so it describes speed, not size.
 
-## Docs and team
+## Docs
 - [docs/status.md](docs/status.md): what exists, known issues, open items. [docs/decisions.md](docs/decisions.md): decision log. [analog_explorer/docs/components/](analog_explorer/docs/components/): one spec per module. [docs/log/](docs/log/): handoff notes.
-- Christina, Gabrielle, Grace and Joshua. Working rules: [CLAUDE.md](CLAUDE.md#workflow).
+- Working rules: [CLAUDE.md](CLAUDE.md#workflow).
+
+## Team
+- Christina He, Joshua Mazher, Gabrielle Park, Grace Yoon
+- Industry Mentor: Pushpendra Arora, Director, Head of Data Products & AI Ready Data - Global Regulatory Affairs at Johnson & Johnson Innovative Medicine
