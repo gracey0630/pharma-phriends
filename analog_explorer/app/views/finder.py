@@ -31,12 +31,11 @@ ui.header("Find analogs",
           "confirmed.")
 with st.container(horizontal=True, gap="small"):
     if state.mode() == "demo":
-        st.badge("Demo data", icon=":material/science:", color="orange",
-                 help="Decisions go to a sandbox copy; the team's files aren't changed.")
+        st.badge("Demo data", icon=":material/science:", color="orange", help=ui.DEMO_HELP)
     label, why = state.card_source(fd)
     st.badge(label, icon=":material/description:", color="gray", help=why)
     st.badge(f"{len(fd.candidates)} usable {t.route_group} analogs", icon=":material/filter_alt:", color="gray",
-             help="After the hard filters (D1, D2): usable in the checks.md funnel and in the target's route group.")
+             help=f"Past launches with enough data, in the same route group as {t.name}.")
 
 can_rank, why_not = state.rank_available()
 st.toggle("Show second opinion", key="llm_rank_on", disabled=not can_rank, on_change=state.forget_blind,
@@ -88,7 +87,7 @@ def candidate(analog_id):
     with st.container(border=True, key=f"cand-{analog_id}"):
         head, score = st.columns([4, 1], vertical_alignment="top")
         with head:
-            meta = [f"#{c['rank']}", f'<span class="af-id">{ui.esc(analog_id)}</span>']
+            meta = [f"#{c['rank']}"]
             if fd.launch.get(analog_id):
                 meta.append(f"launched {ui.esc(fd.launch[analog_id])}")
             if blind is not None:
@@ -117,7 +116,7 @@ def candidate(analog_id):
             ui.characteristics(chars, t.name)
             notes = list(dict.fromkeys(r["note"] for r in chars if r.get("note")))
             st.caption("Similarity = Σ score × weight ÷ Σ weight, over the characteristics both drugs have. "
-                       + " ".join(notes) + f" {t.name}'s values: its scenario profile.")
+                       + " ".join(notes) + f" {t.name}'s values: its drug profile.")
             if st.button("Check this analog's label reads", icon=":material/fact_check:", type="tertiary",
                          key=f"reads-{analog_id}"):
                 # Plain keys: st.switch_page drops widget values, so the review page applies them itself
@@ -267,5 +266,4 @@ with side, st.container(key="sticky-side"):
             state.start_over(fd, name)
             st.session_state["finder_flash"] = "Decisions cleared"
             st.rerun()
-    st.caption("Each decision is saved to analog_recommendations.csv, so the next session resumes here.",
-               help=f"`{state.where(state.log_path(name))}`")
+    st.caption("Each decision is saved, so the next session resumes here.")

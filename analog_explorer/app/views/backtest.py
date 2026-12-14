@@ -46,17 +46,16 @@ options = backtest.choices(tables)
 names = tables["candidate_pool"].set_index("analog_id").brand_name
 pick = st.selectbox("Past launch", options, index=options.index(DEFAULT) if DEFAULT in options else 0,
                     format_func=lambda a: f"{names.get(a, a)} ({a.rsplit('_', 1)[-1]})", key="backtest_analog",
-                    help="Usable analogs with all of Q0–Q12 (the evaluation's rule).")
+                    help="Past launches with data for each of their first 12 quarters (Q0–Q12).")
 stamp = Path(cfg["paths"]["processed"], "launch_curves.csv").stat().st_mtime_ns
 b = _run(pick, name, stamp)
 drug = b.candidates.set_index("analog_id").drug_name.to_dict()
 
 with st.container(horizontal=True, gap="small"):
     st.badge(f"Held out: {b.name}", icon=":material/visibility_off:", color="gray")
-    st.badge(f"{name.title()} settings: {cfg['embedder']}, scoring.yaml weights", icon=":material/tune:", color="gray",
-             help="Same filters, embedder and weights as the finder, but matching on indication text and class "
-                  "only: unlike Find analogs, no label reads. The evaluation compares the two (`--evidence`; no "
-                  "measurable difference, decisions.md 2026-12-13).")
+    st.badge(f"{state.drug_label(name)}'s matching settings", icon=":material/tune:", color="gray",
+             help="Same filters, text matching and weights as Find analogs, but without label reads. The evaluation "
+                  "found no measurable difference between the two.")
     if not b.peak_confirmed:
         st.badge("Its peak isn't confirmed", icon=":material/vertical_align_top:", color="orange",
                  help="Under the full Q0–Q28 window, so its actual share of peak is an upper bound.")
@@ -116,7 +115,7 @@ with right:
 
 st.space("small")
 with st.expander("Across every usable analog", icon=":material/insights:"):
-    st.caption("The same backtest for each usable analog with a full Q0–Q12 curve: `python -m analog_explorer.evaluate`.")
+    st.caption("The same backtest for each usable analog with a full Q0–Q12 curve.")
     if st.button("Run the full backtest", icon=":material/play_arrow:", key="run-evaluation") or \
             st.session_state.get("evaluation_ran"):
         st.session_state["evaluation_ran"] = True

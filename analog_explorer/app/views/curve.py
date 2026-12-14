@@ -32,7 +32,7 @@ drug = fd.candidates.set_index("analog_id").drug_name.to_dict()
 
 ui.header("Uptake curve",
           f"Share of peak prescriptions by quarter since launch, averaged over {ui.esc(t.name)}'s confirmed analogs "
-          "with similarity weights. Illustrative: it shows how the analog work feeds a forecast, and isn't one.")
+          "with similarity weights.")
 
 if len(q.confirmed) < q.min_confirmed:
     st.info(f"Confirm at least {q.min_confirmed} analogs to build the curve ({len(q.confirmed)} so far). Each "
@@ -49,7 +49,7 @@ except curve.CurveError as e:
         state.set_overrides(name, {})
         st.rerun()
     st.stop()
-folder = state.save_curve(name, w, u)
+state.save_curve(name, w, u)
 typ = state.typical(fd)
 
 
@@ -71,14 +71,14 @@ if not st.session_state.get("caveats_ack"):
 
 with st.container(horizontal=True, gap="small"):
     if state.mode() == "demo":
-        st.badge("Demo data", icon=":material/science:", color="orange")
+        st.badge("Demo data", icon=":material/science:", color="orange", help=ui.DEMO_HELP)
     st.badge("Illustrative", icon=":material/info:", color="orange",
-             help="Not a forecast: placeholder inputs, Medicaid-derived shapes, few analogs (user journey step 5).")
+             help="Not a forecast: placeholder inputs, Medicaid-derived shapes, few analogs.")
     st.badge(f"{len(w)} analogs · Medicaid prescriptions", icon=":material/stacked_line_chart:", color="gray")
     bounded = [drug[a] for a in w.analog_id if a in upper]
     if bounded:
         st.badge(f"Upper bound: {', '.join(bounded)}", icon=":material/vertical_align_top:", color="gray",
-                 help="These analogs haven't reached a confirmed peak (no full Q0-Q28 window), so their share of peak "
+                 help="These analogs haven't reached a confirmed peak (no full Q0–Q28 window), so their share of peak "
                       "is an upper bound, and so is the curve where they count (≤).")
 
 # --- the chart --------------------------------------------------------------------------------------------------
@@ -226,7 +226,7 @@ wcol, bcol = st.columns([1.15, 1], gap="large")
 
 with wcol:
     st.subheader("Weights", anchor=False)
-    st.caption("Each analog's similarity, normalized to sum to 1 (D5). Set an override with a reason; the other "
+    st.caption("Each analog's similarity, normalized to sum to 1. Set an override with a reason; the other "
                "analogs share what's left in proportion to their similarity. 0 drops an analog.")
     table = pd.DataFrame({
         "analog_id": w.analog_id, "Analog": w.analog_id.map(drug), "Similarity": w.similarity.round(3),
@@ -265,7 +265,7 @@ with wcol:
 
 with bcol:
     st.subheader("Bass fits", anchor=False)
-    st.caption("Each confirmed analog's fitted innovation (p) and imitation (q), Q0–Q20 (bass_fits.csv).")
+    st.caption("Each confirmed analog's fitted innovation (p) and imitation (q), Q0–Q20.")
     body = []
     for r in b.itertuples(index=False):
         flags = [f for f, on in [("weak fit", r.weak_fit_flag), ("low volume", r.low_volume),
@@ -290,5 +290,4 @@ with st.container(horizontal=True, gap="small", vertical_alignment="center"):
                        on_click="ignore", type="primary",
                        help="One-page-plus summary for leadership: the drug, the curve against the typical drug, the "
                             "analogs and why, the rejected ones, approved quotes with links, and the caveats.")
-    st.caption("Saved as analog_weights.csv and uptake_curve.csv whenever they change.",
-               help=f"`{state.where(folder)}`")
+    st.caption("The weights and the curve are saved whenever they change.")

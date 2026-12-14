@@ -169,6 +169,10 @@ a:focus-visible, button:focus-visible {{ outline: 2px solid var(--af-accent); ou
 """
 
 
+# The "Demo data" badge's tooltip, the same on every page that shows it
+DEMO_HELP = "A sandbox copy with a fixed set of label reads; the team's files aren't changed."
+
+
 def esc(text):
     """Text as HTML: source text is shown as written, never as markup."""
     return html.escape("" if text is None else str(text))

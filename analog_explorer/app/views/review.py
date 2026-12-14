@@ -25,6 +25,12 @@ from analog_explorer.research import review  # noqa: E402
 SHOW = {"waiting": "Waiting", "approved": "Approved", "rejected": "Rejected", "all": "All"}
 SHORT = {"line_of_therapy": "Line of therapy", "n_competitors_at_launch": "Competitors", "launch_date": "Launch date",
          "dosing_frequency": "Dosing"}  # the table's narrow column; the panel uses review.FIELD_LABELS
+ROUTES = {"oral": "oral", "sc": "self-injected"}  # the analog_id's route group, in words
+SOURCE_NAMES = {"ORIG label": "Original FDA label"}  # source_type as shown; the file keeps its own words
+
+
+def source_name(source_type):
+    return SOURCE_NAMES.get(source_type, source_type)
 
 
 @st.cache_data(show_spinner="Ordering by the scenario's work queue...")
@@ -64,9 +70,7 @@ ui.header("Review label reads",
           "A value the agent read is used only after a person approves it here. Check each value against its "
           "quote; for launch dates and competitor counts, open the source.")
 if state.mode() == "demo":
-    st.badge("Demo data", icon=":material/science:", color="orange",
-             help="A fixed demo set of real label reads, a few left to review, in a sandbox copy; the team's files "
-                  "aren't changed.")
+    st.badge("Demo data", icon=":material/science:", color="orange", help=ui.DEMO_HELP)
 if "review_flash" in st.session_state:  # set by the last decision; shown before any st.stop() below
     st.toast(st.session_state.pop("review_flash"), icon=":material/check_circle:")
 
@@ -88,12 +92,12 @@ with st.expander("Run the Label Research Agent", icon=":material/smart_toy:", ex
         lo, hi, default = state.AGENT_LIMITS["max_cost"]
         max_cost = opts[2].number_input("Cost cap (USD)", lo, hi, default, step=0.5, format="%.2f",
                                         help="The run stops before the next analog once it has cost this much (one "
-                                             "analog can go past it). Prices: config/llm_prices.yaml.")
+                                             "analog can go past it).")
         go = st.form_submit_button("Run the agent", icon=":material/play_arrow:", type="primary", disabled=not can_run)
     if not can_run:
         st.caption(f":material/block: {why_not}")
     elif "launch_date" not in readable:
-        st.caption(":material/info: Launch dates need SEC_USER_AGENT in .env, so this run leaves them out.")
+        st.caption(":material/info: Launch dates aren't set up on this computer, so this run leaves them out.")
     if go and can_run:
         shown = st.empty()  # the log, line by line, while the run goes (an expander can't hold st.status)
         log = state.LiveLog(lambda text: shown.code(text, language=None))
@@ -104,7 +108,7 @@ with st.expander("Run the Label Research Agent", icon=":material/smart_toy:", ex
             except (state.AgentBusy, ValueError) as e:
                 written, problem = [], str(e)
             except Exception as e:  # what the agent read before this is already in the file
-                written, problem = [], f"The run stopped: {type(e).__name__}: {e}"
+                written, problem = [], f"The run stopped: {e}"
         st.session_state["agent_run"] = {"log": log.text, "written": len(written), "problem": problem}
         st.session_state["review_version"] = st.session_state.get("review_version", 0) + 1
         st.rerun()  # the counts and the queue above read the file again
@@ -157,7 +161,7 @@ if rows.empty:
     st.space("small")
     if show == "waiting" and not counts["waiting"]:
         st.info("Every label read is decided. New reads arrive here when the Label Research Agent runs: \"Run the "
-                "Label Research Agent\" above (Team files), or `python -m analog_explorer.research`.",
+                "Label Research Agent\" above (Team files).",
                 icon=":material/task_alt:")
     else:
         st.info("No reads match these filters. Clear the field or analog filter to see more.",
@@ -190,8 +194,9 @@ with left:
 r = rows[rows.row == current].iloc[0].to_dict()
 n = r["row"]
 with right, st.container(border=True):
+    route = r["analog_id"].rsplit("_", 1)[-1]
     st.html(f'<div class="af-muted" style="font-size:.85rem">{ui.esc(review.FIELD_LABELS.get(r["field"], r["field"]))}'
-            f' · <span class="af-id">{ui.esc(r["analog_id"])}</span></div>')
+            f' · {ui.esc(ROUTES.get(route, route))}</div>')
     st.subheader(r["drug"], anchor=False)
     st.html(f'<div class="af-value">{ui.esc(r["value"]) or "<span class=af-muted>no value</span>"}</div>')
     tags, quote_text = review.split_tags(r["quote"])  # "[derived, verify each date] ..." -> badges + the words
@@ -199,13 +204,13 @@ with right, st.container(border=True):
         ui.badge(ui.REVIEW_STATUS, r["status"])
         ui.badge(ui.QUOTE_CHECK, r["quote_check"])
         if r["source_type"]:
-            st.badge(r["source_type"][:1].upper() + r["source_type"][1:], color="gray",
-                     icon=":material/description:")
+            shown_type = source_name(r["source_type"])
+            st.badge(shown_type[:1].upper() + shown_type[1:], color="gray", icon=":material/description:")
         for tag in tags:
             ui.tag_badge(tag, r["source_type"])
     # Where the value came from and who read it, above the quote: opening the source is the reviewer's main step
     url = review.link(r["source_url"])
-    source = " · ".join(x for x in [r["source_type"] or "Source", host(r["source_url"])] if x)
+    source = " · ".join(x for x in [source_name(r["source_type"]) or "Source", host(r["source_url"])] if x)
     with st.container(horizontal=True, gap="small", vertical_alignment="center", key=f"source-{n}"):
         if url:
             st.link_button("Open source", url, icon=":material/open_in_new:", width="content",
@@ -221,7 +226,7 @@ with right, st.container(border=True):
     if r["status"] != "waiting":
         st.caption(f"{r['status'].capitalize()} by {r['approved_by'] or 'unknown'}"
                    + (f" at {r['approved_at']}" if r["approved_at"] else "")
-                   + ". Decided rows are read-only; a correction is a newer approved row.")
+                   + ". Decided reads are read-only; a correction is a newer approved read.")
         st.stop()
 
     need = review.needs_source_check(r["field"], r["quote_check"])
@@ -251,7 +256,7 @@ with right, st.container(border=True):
             quote = st.text_area("Quote", r["quote"], key=f"quote-{n}-{resets.get(n, 0)}",
                                  label_visibility="collapsed",
                                  help="Only if the value rests on different words; an edited quote is checked "
-                                      "again by `python -m pipeline.labels --check`.")
+                                      "again against the source.")
             # An edited quote needs the source tick (review.decide). A form doesn't redraw until it's submitted, so
             # for a quote that didn't need it the tick sits here, beside the box being edited.
             edited_checked = False if need else st.checkbox(
@@ -261,7 +266,7 @@ with right, st.container(border=True):
                                   on_click=reset_quote, args=(n,),
                                   help="Discards your edits to the quote; nothing is saved until you approve.")
         checked = st.checkbox(review.CHECK_LABEL, key=f"checked-{n}") if need else edited_checked
-        note = st.text_input("Note", key=f"note-{n}", placeholder="Optional; saved in notes")
+        note = st.text_input("Note", key=f"note-{n}", placeholder="Optional")
         act = st.columns([1, 1.6, 0.9], vertical_alignment="bottom")
         approve = act[0].form_submit_button("Approve", type="primary", icon=":material/check:", key=f"approve-{n}",
                                             width="stretch", disabled=not state.reviewer())
@@ -270,7 +275,7 @@ with right, st.container(border=True):
         reject = act[2].form_submit_button("Reject", icon=":material/close:", key=f"reject-{n}", width="stretch",
                                            disabled=not state.reviewer())
     if not state.reviewer():
-        st.caption(":material/badge: Type your name in the sidebar to decide: it's saved as approved_by.")
+        st.caption(":material/badge: Type your name in the sidebar to decide: it's saved with your decision.")
     if approve or reject:
         try:
             review.decide(path, n, r["fingerprint"], "approve" if approve else "reject", state.reviewer(),
@@ -288,5 +293,5 @@ with right, st.container(border=True):
             st.rerun()
 
 if state.mode() == "live":
-    st.caption("One reviewer per batch: when you're done, run `python -m pipeline.labels --check` and commit "
-               f"`{state.where(path)}`.")
+    st.caption("One reviewer per batch: when you're done, commit the label reads file so the team sees your "
+               "decisions.")

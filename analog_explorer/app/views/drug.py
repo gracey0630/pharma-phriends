@@ -24,6 +24,8 @@ ROUTES = {"oral": "Oral", "sc": "Self-injected (SC)"}
 DOSING = ["once daily", "twice daily", "three times daily", "once weekly", "every 2 weeks", "every 4 weeks",
           "every 8 weeks", "every 12 weeks", "as needed"]
 LINES = {"first": "First", "later": "Later", "any": "Any", "not stated": "Not stated"}
+SAVED = {"analog_recommendations": "Analog decisions", "analog_weights": "Weights",
+         "uptake_curve": "Uptake curve"}  # the delete dialog's words for each saved output
 
 
 @st.cache_data(show_spinner=False)
@@ -61,9 +63,9 @@ def confirm_delete(name):
     """What deleting removes, then Delete or Cancel: the profile and its analog decisions, weights and curve."""
     label = state.drug_label(name)
     out = state.scenarios_out(name) / name
-    files = [state.scenario_path(name)] + [out / f"{t}.csv" for t in io.OUTPUTS if (out / f"{t}.csv").exists()]
+    items = ["Drug profile"] + [SAVED[t] for t in io.OUTPUTS if (out / f"{t}.csv").exists()]
     st.markdown(f"**{label}** and everything the app saved for it:")
-    st.markdown("\n".join(f"- `{state.where(f)}`" for f in files))
+    st.markdown("\n".join(f"- {x}" for x in items))
     if state.mode() == "demo":
         st.caption("Demo data: only the sandbox changes.")
     else:
@@ -122,8 +124,7 @@ with side:
     if state.mode() == "demo":
         st.caption("Demo data: drugs you add are saved in the sandbox, and Reset demo data clears them.")
     else:
-        st.caption("Team files: drugs you add are saved in analog_explorer/scenarios/. Commit them to share; the "
-                   "command line runs one with `--scenario <name>`.")
+        st.caption("Team files: drugs you add are saved to the team's files. Commit them to share.")
 
 with main:
     if new:
@@ -139,9 +140,8 @@ with main:
                          icon=":material/edit_note:", color="gray")
             else:
                 st.badge("Written by hand", icon=":material/description:", color="gray",
-                         help="The team's scenario file, with comments. Your changes are saved as a new drug, so "
-                              "the file and its committed outputs stay as they are.")
-            st.badge(state.where(state.scenario_path(name)), icon=":material/folder:", color="gray")
+                         help="The team's profile, written by hand. Your changes are saved as a new drug, so the "
+                              "original stays as it is.")
 
     def text(label, field, help=None, placeholder=None, area=False, where=st):
         widget = where.text_area if area else where.text_input

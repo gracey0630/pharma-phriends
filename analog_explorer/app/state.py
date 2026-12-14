@@ -306,7 +306,7 @@ def characteristics(fd, analog_id, card):
                 code = getattr(t, f, "")
                 row["target"] = names.get(code, code) or "none"
                 row["analog"] = "; ".join(summarize._names(a.get(f"{f}_name")).values()) or str(a.get(f) or "none")
-            row["detail"] = "pulled by the pipeline: " + ("analogs.csv" if f == "text" else "analog_features.csv")
+            row["detail"] = "pulled with the analog data"
         else:
             field, attr = READ_FIELDS[f]
             value, status, detail, quote, url = _read(rows, analog_id, field)
@@ -316,8 +316,7 @@ def characteristics(fd, analog_id, card):
                        status=status, quote=quote, url=url,
                        source=f"Label read from the {READ_SOURCE[field]}", detail=detail)
             if not fd.config["use_evidence"]:
-                row["note"] = ("Not counted yet: label reads join the score once an evaluation shows they help "
-                               "(use_evidence off).")
+                row["note"] = "Not counted yet: label reads join the score once an evaluation shows they help."
             elif status != "approved":
                 row["note"] = "Not counted: only approved reads are scored."
         out.append(row)
@@ -342,7 +341,7 @@ def read_counts_line(fd, analog_ids):
     parts += [f"{c[k]} {label}" for k, label in (("waiting", "waiting"), ("rejected", "rejected"), ("none", "not read"))
               if c[k]]
     tail = ("Only approved reads are scored." if fd.config["use_evidence"]
-            else "None are scored yet (use_evidence off).")
+            else "None are scored yet.")
     return (f"Label reads behind these {n} analog{'s' if n != 1 else ''} (line of therapy, dosing, # competitors): "
             + ", ".join(parts) + f". {tail}")
 
@@ -350,11 +349,10 @@ def read_counts_line(fd, analog_ids):
 def card_source(fd):
     """(badge label, help) saying who writes the cards."""
     maker, problem = summarizer(fd)
-    setting = f"summaries: {fd.config.get('summaries', 'template')} in scoring.yaml"
     if maker.generator == "template":
-        return "Template cards", problem or f"Built from the scores and facts alone ({setting})."
+        return "Template cards", problem or "Built from the scores and facts alone."
     return (f"Cards by {maker.generator}",
-            f"Fact-checked against the scores and facts; the template card if a check fails ({setting}).")
+            "Fact-checked against the scores and facts; the template card if a check fails.")
 
 
 # --- the model's blind ranking (llm_rank.md) -----------------------------------------------------------------------
@@ -370,7 +368,7 @@ def rank_available():
     """(can run, why not): the ranking needs a real model, never FakeLLM's made-up answer."""
     if st.session_state.get("rank_llm_fixtures") or env("GEMINI_API_KEY"):
         return True, ""
-    return False, "Needs GEMINI_API_KEY and GEMINI_MODEL in .env."
+    return False, "Needs an AI model key, which isn't set up on this computer."
 
 
 # --- the Label Research Agent, run from the review page ------------------------------------------------------------
@@ -390,7 +388,7 @@ def agent_available():
         return False, ("Team files only: the agent adds its reads to the team's evidence file. Demo data shows a "
                        "fixed queue.")
     if not (st.session_state.get("agent_llm") or env("GEMINI_API_KEY")):
-        return False, "Needs GEMINI_API_KEY and GEMINI_MODEL in .env."
+        return False, "Needs an AI model key, which isn't set up on this computer."
     if not reviewer():
         return False, "Enter your name in the sidebar first."
     return True, ""

@@ -289,7 +289,7 @@ def test_finder_blind_ranking_toggle(run_app, team_evidence, monkeypatch):
     monkeypatch.setattr(state, "env", lambda name, default=None: None)
     at = run_app("views/finder.py", team_evidence)
     toggle = at.toggle(key="llm_rank_on")
-    assert toggle.disabled and not toggle.value and "GEMINI_API_KEY" in toggle.help
+    assert toggle.disabled and not toggle.value and "AI model key" in toggle.help
     top5 = shown(at)
 
     answer = {"ranking": [{"analog_id": a, "reason": "Same disease."} for a in reversed(top5)]}
@@ -584,7 +584,7 @@ def test_a_drug_made_in_the_app_can_be_deleted_after_a_confirm(run_app, team_evi
     at.button(key="drug-delete").click().run()                                     # asks first
     assert not at.exception and (tmp_path / "drugs" / "zepra_xr.yaml").exists()
     md = " ".join(m.value for m in at.markdown)
-    assert "zepra_xr.yaml" in md and "analog_recommendations.csv" in md
+    assert "Drug profile" in md and "Analog decisions" in md                       # plain words, no file paths
     at.button(key="drug-delete-cancel").click().run()                              # Cancel: nothing deleted
     assert (tmp_path / "drugs" / "zepra_xr.yaml").exists() and not [b for b in at.button if b.key == "drug-delete-ok"]
     at.button(key="drug-delete").click().run()

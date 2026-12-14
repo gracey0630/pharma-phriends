@@ -495,7 +495,7 @@ def test_agent_run_needs_team_files_a_model_and_a_name(run_app, evfile, fake_age
     assert not at.exception and run_button(at).disabled
     assert any("Team files only" in c.value for c in at.caption)
     at = run_app("views/review.py", evfile, reviewer="Joshua", data_mode="live")    # no key, no model
-    assert run_button(at).disabled and any("GEMINI_API_KEY" in c.value for c in at.caption)
+    assert run_button(at).disabled and any("AI model key" in c.value for c in at.caption)
     at = run_app("views/review.py", evfile, data_mode="live", agent_llm=PricedModel())  # no name
     assert run_button(at).disabled and any("your name" in c.value for c in at.caption)
     assert not fake_agent
@@ -530,6 +530,6 @@ def test_agent_run_one_at_a_time_and_launch_dates_need_sec_user_agent(run_app, e
                                            "done."] and not fake_agent
     monkeypatch.setattr(state, "env", lambda k, default=None: default)
     at = run_app("views/review.py", evfile, reviewer="Joshua", data_mode="live", agent_llm=PricedModel())
-    assert any("SEC_USER_AGENT" in c.value for c in at.caption)
+    assert any("Launch dates aren't set up" in c.value for c in at.caption)
     run_button(at).click().run()
     assert "launch_date" not in fake_agent["argv"]

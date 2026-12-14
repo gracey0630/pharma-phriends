@@ -30,9 +30,7 @@ ui.header(f"{t.name} launch analogs",
           "is most like, the uptake curve they imply, and the label evidence behind them.")
 with st.container(horizontal=True, gap="small"):
     if state.mode() == "demo":
-        st.badge("Demo data", icon=":material/science:", color="orange",
-                 help="A fixed demo set of real label reads, a few left to review, in a sandbox copy; the team's files "
-                  "aren't changed.")
+        st.badge("Demo data", icon=":material/science:", color="orange", help=ui.DEMO_HELP)
     label, why = state.card_source(fd)
     st.badge(label, icon=":material/description:", color="gray", help=why)
 st.space("small")
@@ -53,7 +51,7 @@ log = q.to_frame()
 rejected = log[(log.decision == "rejected") & log.analog_id.isin(q.rejected)].drop_duplicates("analog_id", keep="last")
 parts = [f"{len(q.open)} to decide"] if q.open else []
 if len(rejected):
-    parts.append("rejected: " + "; ".join(
+    parts.append("Rejected: " + "; ".join(
         f"{drug[r.analog_id]} ({loop.REJECT_REASONS.get(str(r.reason).split(':')[0], r.reason)})"
         for r in rejected.itertuples()))
 parts.append(f"{len(fd.candidates)} usable {t.route_group} analogs scored")
@@ -80,7 +78,7 @@ if drugs.made_in_app(spec):
     saved = spec["saved_in_app"]
     made = f"Saved in the app by {saved.get('by', 'unknown')} on {str(saved.get('at', ''))[:10]}"
 else:
-    made = "The team's scenario file, written by hand"
+    made = "The team's profile, written by hand"
 profile_step = ("Drug profile", " · ".join(x for x in [t.name, t.route_group, tgt.get("class_narrow", t.atc4)] if x),
                 made, "views/drug.py", "Drug profile")
 # the journey's order: the drug, then the forecast; the label evidence behind it last, to check
@@ -106,9 +104,8 @@ with work:
             "- **Share of peak** is against each analog's Q0–Q28 peak. For recent launches without the full window it "
             "is an upper bound, shown as ≤.\n"
             "- **Label reads** (line of therapy, dosing, launch date, competitors) count only after a person approves "
-            "them. Approved line of therapy, dosing and competitors count in matching (`use_evidence`, on since "
-            "2026-12-11, before an evaluation): analogs with matching reads score above analogs with none, and the "
-            "backtests don't use reads yet (plan step 15).")
+            "them. Approved line of therapy, dosing and competitors count in matching: analogs with matching reads "
+            "score above analogs with none. The backtests don't use label reads.")
 
 with profile:
     st.subheader("Drug profile", anchor=False)
@@ -132,5 +129,4 @@ with profile:
         ("vs. standard of care", ui.esc(tgt.get("efficacy_safety_vs_soc", ""))),
         ("Expected launch", ui.esc(tgt.get("launch_date", ""))),
     ])
-    st.caption(f"From {state.where(state.scenario_path(name))}")
     st.page_link("views/drug.py", label="Edit the drug profile", icon=":material/edit:")

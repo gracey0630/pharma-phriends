@@ -96,9 +96,7 @@ with st.sidebar:
         if state.fixed_role() is None:  # a fixed role (ANALOG_EXPLORER_ROLE) can't be switched
             st.button("Switch role", icon=":material/logout:", type="tertiary", key="switch-role",
                       on_click=switch_role)
-    if role == "reviewer":
-        st.caption("Label review: check each value against its quote and source.")
-    else:  # the drug being forecast isn't shown to a label reviewer
+    if role != "reviewer":  # the drug being forecast isn't shown to a label reviewer
         # The chosen drug lives in `scenario_name`, not in the box's own key: Streamlit drops a widget's value on a
         # page switch when code set it (a save, a pick on the Drug profile page), so the box mirrors it each run
         names = state.scenarios()
@@ -106,15 +104,13 @@ with st.sidebar:
         st.session_state["drug_box"] = st.session_state["scenario_name"]
         labels = {n: state.drug_label(n) for n in names}  # read now: the box formats its options later, too
         st.selectbox("Drug", names, key="drug_box", format_func=labels.get, on_change=choose_drug,
-                     help="The drug being forecast: the saved drug profiles. Add or edit one on the Drug profile "
-                          "page.")
+                     help="Add or edit a drug on the Drug profile page.")
     st.text_input("Your name", key="reviewer", placeholder="Saved with each decision", on_change=keep,
-                  args=("reviewer",),
-                  help="Recorded as approved_by on label reads and decided_by on analog decisions.")
+                  args=("reviewer",))
     st.segmented_control("Data", list(state.MODES), format_func=state.MODES.get, key="data_mode", required=True,
                          on_change=keep, args=("data_mode",),
-                         help="Demo data: a fixed set of real label reads, a few left to review, in a sandbox copy. "
-                              "Team files: data/reference/ and data/scenarios/, as the command line uses them.")
+                         help="Demo data: a sandbox copy with a fixed set of label reads, a few left to review. "
+                              "Team files: the team's shared files, where your decisions are saved.")
     if state.mode() == "demo":
         st.caption("A demo review queue in a sandbox. Nothing you do here changes the team's files.")
         if st.button("Reset demo data", icon=":material/restart_alt:", type="tertiary"):
