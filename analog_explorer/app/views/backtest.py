@@ -21,24 +21,28 @@ from analog_explorer.finder import embed  # noqa: E402
 
 YEARS = {4: "Year 1", 8: "Year 2", 12: "Year 3", 20: "Year 5"}
 DEFAULT = "caplyta_oral"
+# Step 15 (decisions.md 2026-12-13), from `python -m analog_explorer.evaluate --evidence`; rerun it and update this
+# as more label reads are approved.
+EVIDENCE_NOTE = ("Label reads were tested separately, on the 44 past launches that have them: they made no "
+                 "measurable difference (mean gap 0.154 without, 0.158 with).")
 
 name = state.scenario()
 fd = state.finder(name)
 cfg, tables = fd.config, fd.tables
 
 
-@st.cache_resource(show_spinner="Running the finder with this launch held out...", max_entries=32)
+@st.cache_resource(show_spinner="Running the recommender with this launch held out...", max_entries=32)
 def _run(analog_id, scenario, stamp):
     return backtest.run(analog_id, tables, cfg, cache=embed.EmbeddingCache(cfg["paths"]["cache"]))
 
 
-@st.cache_data(show_spinner="Backtesting every usable analog (about 20 seconds)...", max_entries=4)
+@st.cache_data(show_spinner="Testing every past launch (about 20 seconds)...", max_entries=4)
 def _evaluate(scenario, stamp):
     return evaluate.run(tables, cfg, cache=embed.EmbeddingCache(cfg["paths"]["cache"]))
 
 
 ui.header("Backtest",
-          "Pick a past launch and hide it. The finder chooses its analogs from the rest of the pool as if it were "
+          "Pick a past launch and hide it. The recommender chooses its analogs from the rest of the pool as if it were "
           "new, and the page compares the predicted curve with what actually happened and with the typical drug. "
           "It's how much to trust the curve for a new drug.")
 
@@ -62,21 +66,21 @@ with st.container(horizontal=True, gap="small"):
 
 closer = b.error_finder < b.error_typical
 m1, m2, m3 = st.columns(3)
-m1.metric("Finder's gap, Q0–Q12", f"{b.error_finder:.3f}",
+m1.metric("Recommender's gap, Q0–Q12", f"{b.error_finder:.3f}",
           help="Mean absolute gap between the predicted and the actual share of peak over the first 3 years.")
 m2.metric("Typical drug's gap", f"{b.error_typical:.3f}",
           help="The same gap for the typical-drug curve (median of the other usable analogs in the route group).")
-m3.metric("Closer", "Finder" if closer else "Typical drug",
+m3.metric("Closer", "Recommender" if closer else "Typical drug",
           f"{abs(b.error_typical - b.error_finder):.3f} smaller gap", delta_color="normal" if closer else "inverse")
 
 # --- chart ------------------------------------------------------------------------------------------------------
 pred = b.predicted.dropna(subset=["weighted_share_of_peak"])
 series = pd.concat([
     pd.DataFrame({"q": b.actual.index, "v": b.actual.values, "series": f"{b.name}, actual"}),
-    pd.DataFrame({"q": pred.quarter, "v": pred.weighted_share_of_peak, "series": "Finder's prediction"}),
+    pd.DataFrame({"q": pred.quarter, "v": pred.weighted_share_of_peak, "series": "Recommender's prediction"}),
     pd.DataFrame({"q": b.typical.quarter, "v": b.typical.typical_share_of_peak, "series": "Typical drug"}),
 ]).dropna()
-colors = alt.Scale(domain=[f"{b.name}, actual", "Finder's prediction", "Typical drug"],
+colors = alt.Scale(domain=[f"{b.name}, actual", "Recommender's prediction", "Typical drug"],
                    range=["#1C2B2F", ui.ACCENT, "#93A6AC"])
 x = alt.X("q:Q", title="Quarters since launch", scale=alt.Scale(domain=[0, 20], nice=False),
           axis=alt.Axis(values=list(range(0, 21, 2)), labelExpr="'Q' + datum.value", grid=False))
@@ -101,9 +105,9 @@ chart = (window + band + rules + rule_labels + lines).properties(height=400).con
 left, right = st.columns([2.1, 1], gap="large")
 with left:
     st.altair_chart(chart, width="stretch")
-    st.caption("Shaded grey: Q0–Q12, where the gaps are measured. Teal band: range of the finder's 5 analogs.")
+    st.caption("Shaded grey: Q0–Q12, where the gaps are measured. Teal band: range of the recommender's 5 analogs.")
 with right:
-    st.subheader("The finder picked", anchor=False)
+    st.subheader("The recommender picked", anchor=False)
     sim = b.scores.set_index("analog_id").similarity
     wt = b.weights.set_index("analog_id").weight
     rows = "".join(f"<tr><td>{ui.esc(drug[a])}</td><td class='af-num'>{sim[a]:.2f}</td>"
@@ -111,11 +115,12 @@ with right:
     st.html("<table class='af-table'><thead><tr><th>Analog</th><th class='af-num'>Similarity</th>"
             f"<th class='af-num'>Weight</th></tr></thead><tbody>{rows}</tbody></table>")
     st.caption("The top 5, confirmed without review (the evaluation's rule). In the app a forecaster would reject "
-               "poor matches first, so this is a floor on how the finder does.")
+               "poor matches first, so this is a floor on how the recommender does.")
 
 st.space("small")
-with st.expander("Across every usable analog", icon=":material/insights:"):
-    st.caption("The same backtest for each usable analog with a full Q0–Q12 curve.")
+with st.expander("Across all past launches", icon=":material/insights:"):
+    st.caption("The same test for every past launch with data for its full first 3 years, matched on text and drug "
+               "class only, without label reads.")
     if st.button("Run the full backtest", icon=":material/play_arrow:", key="run-evaluation") or \
             st.session_state.get("evaluation_ran"):
         st.session_state["evaluation_ran"] = True
@@ -124,10 +129,11 @@ with st.expander("Across every usable analog", icon=":material/insights:"):
         d = errs.dropna(subset=[col, "error_all_analog_median"])
         wins = float(np.mean(d[col] < d.error_all_analog_median))
         a1, a2, a3 = st.columns(3)
-        a1.metric("Finder, median gap", f"{d[col].median():.3f}")
-        a2.metric("Typical drug, median gap", f"{d.error_all_analog_median.median():.3f}")
-        a3.metric("Finder closer on", f"{wins:.0%}", help=f"of {len(d)} held-out analogs")
+        a1.metric("Median gap, recommender", f"{d[col].median():.3f}")
+        a2.metric("Median gap, typical drug", f"{d.error_all_analog_median.median():.3f}")
+        a3.metric("Recommender closer on", f"{wins:.0%}", help=f"of {len(d)} past launches")
         here = d[d.analog_id == pick]
         if len(here):
-            st.caption(f"{b.name}'s row matches this page: finder {here[col].iloc[0]:.3f}, typical "
-                       f"{here.error_all_analog_median.iloc[0]:.3f}.")
+            st.caption(f"{b.name}: {here[col].iloc[0]:.3f} vs {here.error_all_analog_median.iloc[0]:.3f}, the same "
+                       "as above.")
+        st.caption(EVIDENCE_NOTE)

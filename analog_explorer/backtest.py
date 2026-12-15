@@ -85,11 +85,11 @@ def main(argv=None, out=sys.stdout):
     b = run(a.analog_id, tables, cfg, cache=embed.EmbeddingCache(cfg["paths"]["cache"]))
     names = b.candidates.set_index("analog_id").drug_name
     sim = b.scores.set_index("analog_id").similarity
-    print(f"Backtest: {b.name} ({b.analog_id}), held out; the finder picked:", file=out)
+    print(f"Backtest: {b.name} ({b.analog_id}), held out; the recommender picked:", file=out)
     for x in b.confirmed:
         print(f"  {names[x]:<20} similarity {sim[x]:.2f}", file=out)
-    print(f"Mean gap in share of peak, Q0-Q12: finder {b.error_finder:.3f}, typical drug {b.error_typical:.3f} "
-          f"({'finder closer' if b.error_finder < b.error_typical else 'typical drug closer'})", file=out)
+    print(f"Mean gap in share of peak, Q0-Q12: recommender {b.error_finder:.3f}, typical drug {b.error_typical:.3f} "
+          f"({'recommender closer' if b.error_finder < b.error_typical else 'typical drug closer'})", file=out)
 
 
 if __name__ == "__main__":

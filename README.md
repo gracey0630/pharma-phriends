@@ -40,10 +40,10 @@ The notebook reruns each result and checks it against the value recorded in the 
 | The analog pool | notebook §1 | 426 launches; 261 usable curves (213 oral, 48 sc); 268 Bass fits, 106 weak |
 | Torevia's top candidates | notebook §2 | Rexulti 0.88, Vraylar 0.84, Nuplazid 0.82, Caplyta 0.81, Latuda 0.76, Lybalvi 0.69 |
 | Torevia's uptake curve (Nuplazid rejected, 5 confirmed) | notebook §3 | year 3 ≤ 0.49 of peak (range 0.19–0.80) vs 0.60 for the typical oral launch |
-| Leave-one-out accuracy, 258 launches | notebook §4, `python -m analog_explorer.evaluate` | finder 0.173 vs typical drug 0.169; paired +0.004 (95% interval −0.010 to +0.020); finder closer for 48% |
+| Leave-one-out accuracy, 258 launches | notebook §4, `python -m analog_explorer.evaluate` | recommender 0.173 vs typical drug 0.169; paired +0.004 (95% interval −0.010 to +0.020); recommender closer for 48% |
 | Accuracy by therapeutic area | notebook §4 | nervous system (41 launches): 0.132 vs 0.152, closer for 61%, interval spans 0 |
 | Label reads on vs off (step 15) | notebook §4, `python -m analog_explorer.evaluate --evidence` | 44 launches with their own reads: 0.154 off, 0.158 on, +0.004 (−0.012 to +0.020); no measurable change, kept on as a caveat |
-| Backtests of Torevia's analogs | notebook §5, `python -m analog_explorer.backtest caplyta_oral` | Caplyta 0.091 vs 0.189; Latuda 0.132 vs 0.224; finder closer for 4 of 5 |
+| Backtests of Torevia's analogs | notebook §5, `python -m analog_explorer.backtest caplyta_oral` | Caplyta 0.091 vs 0.189; Latuda 0.132 vs 0.224; recommender closer for 4 of 5 |
 | Label Research Agent and review | notebook §6 | 96 agent values for 41 analogs, all approved, 17 edited first; 4 seed launch dates rejected |
 | RxBERT instead of TF-IDF (433 MB download, not in the notebook) | `python -m analog_explorer.evaluate --embedders tfidf rxbert` | 0.177; misses the adoption bar, TF-IDF stays |
 | The AI's blind second opinion (needs a key) | `python -m analog_explorer.finder --scenario torevia --llm-rank --until score` | same top 6; 4 of the top 5 and 8 of the top 10 agree, Spearman +0.90 (one live run, 2026-12-13) |

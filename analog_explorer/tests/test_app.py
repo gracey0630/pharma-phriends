@@ -207,7 +207,7 @@ def test_backtest_page_defaults_to_caplyta_and_matches_the_cli(run_app, team_evi
     cfg = io.load_config("torevia")
     b = backtest.run("caplyta_oral", io.load_tables(cfg["paths"]["processed"]), cfg)
     metrics = {m.label: m.value for m in at.metric}
-    assert metrics["Finder's gap, Q0–Q12"] == f"{b.error_finder:.3f}"
+    assert metrics["Recommender's gap, Q0–Q12"] == f"{b.error_finder:.3f}"
     assert metrics["Typical drug's gap"] == f"{b.error_typical:.3f}"
 
 
@@ -220,7 +220,7 @@ def test_backtest_page_runs_the_full_backtest_on_request(run_app, team_evidence,
     at.button(key="run-evaluation").click().run()
     assert not at.exception
     metrics = {m.label: m.value for m in at.metric}
-    assert metrics["Finder closer on"] == "67%" and metrics["Typical drug, median gap"] == "0.190"
+    assert metrics["Recommender closer on"] == "67%" and metrics["Median gap, typical drug"] == "0.190"
 
 
 def test_demo_sandbox_copies_the_frozen_file_and_never_the_team_files(tmp_path, team_evidence):

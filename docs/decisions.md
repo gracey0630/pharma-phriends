@@ -103,5 +103,5 @@ Newest first.
 **Data**
 - Do we need archived Part D releases (pre-2020)? The current API covers 2020–2024 only, and Part D is a cross-check, but in oncology Medicare volume is ~7× Medicaid (Ibrance 2024).
 
-**Analog Finder** (the per-step "Questions to settle" in [implementation_plan.md](implementation_plan.md) are answered in each component spec; these affect more than one step)
+**Analog Explorer** (the per-step "Questions to settle" in [implementation_plan.md](implementation_plan.md) are answered in each component spec; these affect more than one step)
 - None open. Line-of-therapy categories and the competitor definition were settled 2026-11-19 (log above).
